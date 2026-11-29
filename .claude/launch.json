@@ -18,7 +18,8 @@
         "APP_INTERNAL_URL": "http://host.docker.internal:3000",
         "ONLYOFFICE_PUBLIC_URL": "http://localhost:8082",
         "ONLYOFFICE_INTERNAL_URL": "http://localhost:8082",
-        "MINIO_PUBLIC_ENDPOINT": "http://localhost:9000"
+        "MINIO_PUBLIC_ENDPOINT": "http://localhost:9000",
+        "PUPPETEER_EXECUTABLE_PATH": "C:/Program Files/Google/Chrome/Application/chrome.exe"
       },
       "port": 3000
     },

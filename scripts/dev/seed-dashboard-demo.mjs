@@ -703,12 +703,12 @@ async function write(client) {
     `INSERT INTO shipment_items (id, shipment_id, item_type_id, quantity, created_at, makat, cert_row_no)`,
     [ID, ID, ID, ID, TS, ID, ID],
     shipments.flatMap((s) => s.lines.map((l) => [l.id, s.id, l.pt.id, l.qty, usToIso(s.at), l.makat, l.certRow])));
-  const sentLines = shipments.filter((s) => s.sentAt).flatMap((s) => s.lines.map((l) => [s.id, `OUT-${s.code}`, usToIso(s.sentAt),
+  const sentLines = shipments.filter((s) => s.sentAt).flatMap((s) => s.lines.map((l) => [s.id, usToIso(s.sentAt),
     s.sender.id, s.sender.name, l.pt.id, l.makat, l.qty]));
   if (sentLines.length) {
     await insertRows(client,
-      `INSERT INTO shipment_history (shipment_id, sent_shipment_code, sent_date, sending_worker_id, sending_worker_name, item_type_id, makat, amount)`,
-      [ID, ID, TS, ID, ID, ID, ID, ID], sentLines);
+      `INSERT INTO shipment_history (shipment_id, sent_date, sending_worker_id, sending_worker_name, item_type_id, makat, amount)`,
+      [ID, TS, ID, ID, ID, ID, ID], sentLines);
   }
 
   // items: every minted box; the items inside only for boxes already taken in
