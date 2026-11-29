@@ -134,6 +134,8 @@
 /* A finger needs the full 44px whatever the screen's size. */
 @media (pointer: coarse) {
   .sum-seg__btn { min-height: 44px; }
+  .sum-range .sh-input-wrap { min-height: 44px; }
+  .sum-range .sh-date-toggle { width: 40px; height: 40px; }
 }
 
 /* Cards share a row by what they hold, measured in u: two short counts (29u),

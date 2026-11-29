@@ -37,8 +37,15 @@ const CARD = "var(--color-canvas)";
 /** The selected package type's contents: what its package references hold. */
 type LinesState = { status: "loading" } | { status: "error" } | { status: "ready"; lines: TemplateLine[] };
 
-/** Every reference item not inside a package reference; the page keeps those of regular types. */
+/**
+ * Every reference item not inside a package reference. With a package type selected the page
+ * lists those whose type that package holds; with none selected, those whose type no package
+ * holds (they belong under no package, and would otherwise never be seen or deleted).
+ */
 type LegacyState = { status: "loading" } | { status: "error" } | { status: "ready"; items: ReferenceItemJson[] };
+
+/** The item types any package type holds: the union of every package type's contents. */
+type HeldTypesState = { status: "loading" } | { status: "error" } | { status: "ready"; ids: Set<number> };
 
 /**
  * הגדרות → פריטי ייחוס. Only package types are offered: a package reference
@@ -46,8 +53,9 @@ type LegacyState = { status: "loading" } | { status: "error" } | { status: "read
  * PackageReferenceDialog — each item's SKU, images and weight are given there,
  * and the stations find an item by them (api/testing/reference-lookup).
  * Reference items of a regular type made before that are listed at the foot
- * as "פריטי ייחוס ישנים": still used by the stations (they come before a
- * member of the same SKU), opened to view and to delete only.
+ * as "פריטי ייחוס ישנים" — under the package type that holds their type, or,
+ * with no type selected, those no package holds: still used by the stations
+ * (they come before a member of the same SKU), opened to view and to delete only.
  */
 export default function ReferenceItemsPage() {
   const [itemTypes, setItemTypes] = React.useState<ItemType[]>([]);
@@ -107,11 +115,18 @@ export default function ReferenceItemsPage() {
 
   React.useEffect(() => { fetchLegacy(); }, [fetchLegacy]);
 
+  // A reply for a type no longer selected is dropped: each fetch takes a ticket,
+  // and only the latest one's reply sets state.
+  const itemsReq = React.useRef(0);
   const fetchItems = React.useCallback((typeId: number) => {
+    const ticket = ++itemsReq.current;
     getArray<ReferenceItemJson>(`/api/settings/reference-items?itemTypeId=${typeId}`)
-      .then(setItems)
-      .catch((e) => { console.error("Reference items: the type's items failed", e); setItems([]); setItemsError(true); })
-      .finally(() => setLoadingItems(false));
+      .then((data) => { if (ticket === itemsReq.current) setItems(data); })
+      .catch((e) => {
+        if (ticket !== itemsReq.current) return;
+        console.error("Reference items: the type's items failed", e); setItems([]); setItemsError(true);
+      })
+      .finally(() => { if (ticket === itemsReq.current) setLoadingItems(false); });
   }, []);
   const loadItems = React.useCallback((typeId: number) => {
     setLoadingItems(true);
@@ -119,10 +134,17 @@ export default function ReferenceItemsPage() {
     fetchItems(typeId);
   }, [fetchItems]);
 
+  const linesReq = React.useRef(0);
   const fetchLines = React.useCallback((typeId: number) => {
+    const ticket = ++linesReq.current;
     getJson<{ lines?: TemplateLine[] }>(`/api/settings/item-types/${typeId}/contents`)
-      .then((data) => setLines({ status: "ready", lines: Array.isArray(data.lines) ? data.lines : [] }))
-      .catch((e) => { console.error("Reference items: package contents failed", e); setLines({ status: "error" }); });
+      .then((data) => {
+        if (ticket === linesReq.current) setLines({ status: "ready", lines: Array.isArray(data.lines) ? data.lines : [] });
+      })
+      .catch((e) => {
+        if (ticket !== linesReq.current) return;
+        console.error("Reference items: package contents failed", e); setLines({ status: "error" });
+      });
   }, []);
   const loadLines = React.useCallback((typeId: number) => {
     setLines({ status: "loading" });
@@ -152,13 +174,44 @@ export default function ReferenceItemsPage() {
 
   const isPackage = !!selectedType?.is_package;
   const packageTypes = React.useMemo(() => itemTypes.filter((t) => t.is_package), [itemTypes]);
-  // Only with a package type selected, and only those of the types it holds (מארז מחשב → מחשב,
-  // עכבר, מקלדת) — known once its contents are in. No package type selected → none.
+
+  // The item types any package holds, for the old items no package holds (shown with no type
+  // selected). Once the types are in; the contents of every package type, together.
+  const [heldTypes, setHeldTypes] = React.useState<HeldTypesState>({ status: "loading" });
+  const heldReq = React.useRef(0);
+  const fetchHeldTypes = React.useCallback((types: ItemType[]) => {
+    const ticket = ++heldReq.current;
+    Promise.all(types.map((t) => getJson<{ lines?: TemplateLine[] }>(`/api/settings/item-types/${t.item_type_id}/contents`)))
+      .then((all) => {
+        if (ticket !== heldReq.current) return;
+        const ids = new Set<number>();
+        for (const data of all) for (const l of Array.isArray(data.lines) ? data.lines : []) ids.add(l.item_type_id);
+        setHeldTypes({ status: "ready", ids });
+      })
+      .catch((e) => {
+        if (ticket !== heldReq.current) return;
+        console.error("Reference items: the package types' contents failed", e); setHeldTypes({ status: "error" });
+      });
+  }, []);
+  const loadHeldTypes = () => { setHeldTypes({ status: "loading" }); fetchHeldTypes(packageTypes); };
+  React.useEffect(() => { if (itemTypes.length > 0) fetchHeldTypes(packageTypes); }, [itemTypes.length, packageTypes, fetchHeldTypes]);
+
+  // A package type selected: the old items of the types it holds (מארז מחשב → מחשב, עכבר,
+  // מקלדת), known once its contents are in. None selected: those of a regular type no package
+  // holds — the only place they can be seen and deleted.
   const legacyItems = React.useMemo(() => {
-    if (legacy.status !== "ready" || lines.status !== "ready" || !isPackage) return [];
-    const contentTypes = new Set(lines.lines.map((l) => l.item_type_id));
-    return legacy.items.filter((it) => contentTypes.has(it.item_type_id));
-  }, [legacy, lines, isPackage]);
+    if (legacy.status !== "ready") return [];
+    if (selectedType) {
+      if (lines.status !== "ready" || !isPackage) return [];
+      const contentTypes = new Set(lines.lines.map((l) => l.item_type_id));
+      return legacy.items.filter((it) => contentTypes.has(it.item_type_id));
+    }
+    if (heldTypes.status !== "ready") return [];
+    const packageIds = new Set(packageTypes.map((t) => t.item_type_id));
+    return legacy.items.filter((it) => !packageIds.has(it.item_type_id) && !heldTypes.ids.has(it.item_type_id));
+  }, [legacy, lines, isPackage, selectedType, heldTypes, packageTypes]);
+  // Why the old items can't be listed, if they can't: a failed load of what decides which to show.
+  const legacyFailed = legacy.status === "error" || (!selectedType && heldTypes.status === "error");
 
   // ---- derived: mutually-filtering SKU / manufacturer options --------------
   const skuOptions = React.useMemo(() => {
@@ -311,7 +364,7 @@ export default function ReferenceItemsPage() {
 
           {lines.status === "error" && (
             <div className="settings-card settings-error" style={{ marginTop: "var(--space-lg)" }}>
-              <Alert severity="error">טעינת התכולה של {typeName} נכשלה. בלעדיה אי אפשר לערוך ייחוסי מארז. בדוק את החיבור לשרת ונסה שוב.</Alert>
+              <Alert severity="error">טעינת התכולה של {typeName} נכשלה. בלעדיה אי אפשר לערוך ייחוסי מארז ולא מוצגים פריטי הייחוס הישנים של הפריטים שהוא מכיל. בדוק את החיבור לשרת ונסה שוב.</Alert>
               <Button variant="outlined" color="inherit" size="small" onClick={() => loadLines(selectedType.item_type_id)}>נסה שוב</Button>
             </div>
           )}
@@ -382,10 +435,17 @@ export default function ReferenceItemsPage() {
       )}
 
       {/* Older reference items of regular types: still used by the stations, view and delete only. */}
-      {legacy.status === "error" && isPackage ? (
+      {legacyFailed ? (
         <div className="settings-card settings-error" style={{ marginTop: "var(--space-xl)" }}>
           <Alert severity="error">טעינת פריטי הייחוס הישנים נכשלה. בדוק את החיבור לשרת ונסה שוב.</Alert>
-          <Button variant="outlined" color="inherit" size="small" onClick={loadLegacy}>נסה שוב</Button>
+          <Button
+            variant="outlined"
+            color="inherit"
+            size="small"
+            onClick={() => { if (legacy.status === "error") loadLegacy(); if (!selectedType && heldTypes.status === "error") loadHeldTypes(); }}
+          >
+            נסה שוב
+          </Button>
         </div>
       ) : legacyItems.length > 0 && (
         <section aria-labelledby="ri-legacy-title" style={{ marginTop: "var(--space-xl)", paddingTop: "var(--space-lg)", borderTop: `1px solid ${HAIR}` }}>
@@ -393,7 +453,10 @@ export default function ReferenceItemsPage() {
             פריטי ייחוס ישנים <span style={{ fontWeight: 400, color: MUTED, fontVariantNumeric: "tabular-nums" }}>· {legacyItems.length}</span>
           </h2>
           <p style={{ margin: "6px 0 0", fontSize: "var(--text-small)", color: MUTED, maxWidth: 640, lineHeight: 1.5 }}>
-            של הפריטים ש{typeName} מכיל. הוגדרו לסוג פריט רגיל, לפני שפריטי הייחוס עברו לייחוס המארז. העמדות עדיין משתמשות בהם, והם קודמים לפריט באותו מק״ט שבתוך ייחוס מארז. אפשר לצפות בהם ולמחוק אותם.
+            {selectedType
+              ? <>אלה פריטי הייחוס הישנים של הפריטים ש{typeName} מכיל.</>
+              : <>אלה פריטי ייחוס ישנים של סוגי פריטים שאף סוג מארז לא מכיל, ולכן הם לא מוצגים תחת אף מארז.</>}{" "}
+            הם הוגדרו לסוג פריט רגיל, לפני שפריטי הייחוס עברו לייחוס המארז. העמדות עדיין משתמשות בהם, והם קודמים לפריט באותו מק״ט שבתוך ייחוס מארז. אפשר לצפות בהם ולמחוק אותם.
           </p>
           <div className="ri-grid">
             {legacyItems.map((it) => (
