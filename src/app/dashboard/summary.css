@@ -126,33 +126,14 @@
   .sum-seg__btn[aria-pressed="true"]:hover { background: var(--color-primary-hover); }
 }
 
-/* The custom window: two native date fields, as on the detailed board. */
-.sum-dates { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 0.8) calc(var(--u) * 1.6); }
-.sum-date {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--u) * 0.8);
-  font-size: clamp(12px, calc(var(--u) * 1.6), 14px);
-  letter-spacing: var(--ls-caption);
-  color: var(--color-ink-muted-48);
-}
-.sum-date__input {
-  box-sizing: border-box;
-  min-height: clamp(32px, calc(var(--u) * 5.2), 44px);
-  padding: 0 var(--space-sm);
-  font: inherit;
-  font-size: clamp(12px, calc(var(--u) * 1.75), 15px);
-  color: var(--color-ink);
-  font-variant-numeric: tabular-nums;
-  background: var(--color-canvas);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--r-field);
-}
-.sum-date__input:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 0; border-color: var(--color-primary-focus); }
+/* The custom window is ui/DatePicker (range), the system's date field. The
+   side column sizes to its content, so the field gets the width its
+   "DD/MM/YYYY – DD/MM/YYYY" needs instead of the input's default 20 characters. */
+.sum-range { width: 272px; max-width: 100%; }
 
 /* A finger needs the full 44px whatever the screen's size. */
 @media (pointer: coarse) {
-  .sum-seg__btn, .sum-date__input { min-height: 44px; }
+  .sum-seg__btn { min-height: 44px; }
 }
 
 /* Cards share a row by what they hold, measured in u: two short counts (29u),

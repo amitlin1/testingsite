@@ -13,6 +13,7 @@ import Link from "next/link";
 import { CircleCheck, Layers, Package, Timer, Truck, type LucideIcon } from "lucide-react";
 
 import { ClockInfoIcon } from "@/app/components/ClockInfo/ClockInfo";
+import { DatePicker } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
 import { useNow } from "@/lib/hooks/useNow";
 import { localCivilDate } from "@/lib/time/civil";
@@ -147,29 +148,15 @@ export default function SummaryScreen() {
                   ))}
                 </div>
                 {preset === "custom" ? (
-                  <div className="sum-dates">
-                    <label className="sum-date">
-                      מתאריך
-                      <input
-                        type="date"
-                        className="sum-date__input"
-                        value={custom.from ?? ""}
-                        max={custom.to || today || undefined}
-                        onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
-                      />
-                    </label>
-                    <label className="sum-date">
-                      עד
-                      <input
-                        type="date"
-                        className="sum-date__input"
-                        value={custom.to ?? ""}
-                        min={custom.from || undefined}
-                        max={today || undefined}
-                        onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
-                      />
-                    </label>
-                  </div>
+                  <DatePicker
+                    mode="range"
+                    ariaLabel="טווח תאריכים"
+                    className="sum-range"
+                    value={{ from: custom.from ?? "", to: custom.to ?? "" }}
+                    max={today || undefined}
+                    clearable={false}
+                    onChange={(r) => setCustom(r)}
+                  />
                 ) : (
                   <p className="sum-fine" aria-live="polite">
                     {shown ? formatCivilRange(shown) : " "}
