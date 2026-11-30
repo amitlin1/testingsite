@@ -151,6 +151,46 @@
   border-radius: var(--r-md);
 }
 .rf-steps__tpl-warn svg { flex: none; margin-top: 2px; }
+/* Drag a step by its grip (the arrows stay the keyboard path). Each step (its row and its note)
+   owns half the gap above and below it, so the pointer is always over some step and the drop line
+   sits in the middle of the gap; the list's negative margin keeps the outer spacing as it was. */
+.rf-steps__list { display: flex; flex-direction: column; margin-block: calc(var(--space-xs) / -2); }
+.rf-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding-block: calc(var(--space-xs) / 2);
+}
+.rf-step--dragging .route-step { opacity: .5; }
+.rf-step--drop-before::before,
+.rf-step--drop-after::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-primary);
+  pointer-events: none;
+}
+.rf-step--drop-before::before { top: -1px; }
+.rf-step--drop-after::after { bottom: -1px; }
+.rf-step__grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 30px;
+  margin-inline: -6px calc(var(--space-xxs) - var(--space-sm));
+  border-radius: var(--r-sm);
+  color: var(--color-ink-muted-48);
+  cursor: grab;
+}
+.rf-step__grip:active { cursor: grabbing; }
+@media (hover: hover) and (pointer: fine) {
+  .rf-step__grip:hover { background: var(--color-canvas-parchment); color: var(--color-ink); }
+}
 .rf-context-card__tags {
   display: flex;
   align-items: center;

@@ -36,6 +36,11 @@ export function moveStepDownTitle(station: string): string {
   return "אחר את " + station;
 }
 
+/** The step's drag handle (a mouse tooltip only: the arrows are the keyboard path). */
+export function dragStepTitle(station: string): string {
+  return "גרירה לשינוי סדר: " + station;
+}
+
 export function removeStepTitle(station: string): string {
   return "הסר את " + station + " מהמסלול";
 }
