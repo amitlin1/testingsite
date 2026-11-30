@@ -154,7 +154,7 @@ describe("stage 3 — metrics write path", { skip: H.skipReason() }, () => {
     }
 
     // The daily counter counts PACKAGES: one box, one increment.
-    const counter = await H.one(`SELECT counter FROM daily_counters`);
+    const counter = await H.one(`SELECT counter FROM customer_daily_counters`);
     assert.equal(Number(counter.counter), 1);
 
     await assertNoDrift();

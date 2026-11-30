@@ -16,7 +16,8 @@ import {
   idCodeOrRefuse,
   insertItemRow,
   loadTemplate,
-  reserveDailyPackageCounters,
+  releasePackageCounters,
+  reservePackageCounters,
   resolveItemRoute,
 } from "./lifecycle";
 import { firstStep } from "./route-rules";
@@ -94,9 +95,9 @@ async function mintPendingBoxes(
 ): Promise<bigint[]> {
   if (args.count < 1) return [];
   const code = idCodeOrRefuse(args.customerCode);
-  const { datePart, dateKey } = localDateParts();
-  const first = await reserveDailyPackageCounters(tx, dateKey, args.count);
-  const ids = Array.from({ length: args.count }, (_, k) => packageIdFromBase(packageIdBase(code, datePart, first + k)));
+  const day = localDateParts();
+  const first = await reservePackageCounters(tx, code, day, args.count);
+  const ids = Array.from({ length: args.count }, (_, k) => packageIdFromBase(packageIdBase(code, day.datePart, first + k)));
   const { makat, model, manufacturer, manufacturerNo } = args.details;
   await tx.$executeRaw`
     INSERT INTO items (item_id, customer_id, item_type_id, serial_no, makat, model, manufacturer_name,
@@ -267,6 +268,7 @@ export async function deletePendingBoxes(tx: TransactionClient, ids: bigint[]): 
  * `withTakenIn` (a manager's delete, ACCESS.deleteTakenInShipment): then the
  * boxes taken in go too, with the items inside them and everything they own
  * (lifecycle.ts forgetRouted — results, reports, route history, the ledger).
+ * The boxes never taken in give their numbers back (releasePackageCounters).
  */
 export async function dropShipmentBoxes(tx: TransactionClient, shipmentId: number, opts: { withTakenIn?: boolean } = {}): Promise<void> {
   // The items inside a box are its shipment's too; the package_id arm keeps one that says otherwise.
@@ -290,6 +292,7 @@ export async function dropShipmentBoxes(tx: TransactionClient, shipmentId: numbe
     const ids = rows.filter((r) => r.in_box === inBox).map((r) => r.item_id);
     if (ids.length > 0) await tx.items.deleteMany({ where: { item_id: { in: ids } } });
   }
+  await releasePackageCounters(tx, rows.filter((r) => !r.routed && !r.in_box).map((r) => r.item_id));
 }
 
 /** A shipment that went out takes no more intakes: its boxes still waiting

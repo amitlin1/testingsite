@@ -17,7 +17,7 @@ import {
   idCodeOrRefuse,
   insertItemRow,
   loadTemplate,
-  reserveDailyPackageCounters,
+  reservePackageCounters,
   resolveItemRoute,
 } from "./lifecycle";
 import { firstStep } from "./route-rules";
@@ -146,9 +146,9 @@ export async function createPackage(tx: TransactionClient, input: PackageInput):
     itemRoutes.push(await resolveItemRoute(tx, it, template, pkgRoute, desc));
   }
 
-  const { datePart, dateKey } = localDateParts();
-  const counter = await reserveDailyPackageCounters(tx, dateKey, 1);
-  const base = packageIdBase(customerCode, datePart, counter);
+  const day = localDateParts();
+  const counter = await reservePackageCounters(tx, customerCode, day, 1);
+  const base = packageIdBase(customerCode, day.datePart, counter);
   const packageId = packageIdFromBase(base);
 
   await insertRoutedRow(tx, {

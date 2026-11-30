@@ -331,6 +331,7 @@ describe("stage 6 — entity history against a deterministic ledger", { skip: sk
     "shipments",
     "customers",
     "daily_counters",
+    "customer_daily_counters",
     "work_span",
     "work_calendar_version",
   ].join(", ");
