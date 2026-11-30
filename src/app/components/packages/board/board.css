@@ -75,8 +75,23 @@
 
 .pb-empty { text-align: center; padding: 56px 24px; }
 
+/* Bulk intake (BulkIntakeBar.tsx): the bar above the table, the report of what was refused, and
+   the pick column — a first column, at the row's start, while the list has boxes to take in. */
+.pb-bulk { flex-wrap: wrap; }
+.pb-bulk-report { align-items: flex-start; }
+.pb-bulk-fails { margin: 6px 0 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.pb-table--pick .pb-table-inner { min-width: 1100px; }
+.pb-table--pick .pb-grid { grid-template-columns: 28px 40px minmax(175px, 1.1fr) minmax(160px, 1.3fr) minmax(100px, .8fr) minmax(200px, 1.6fr) minmax(130px, .9fr) 156px; }
+.pb-table--pick .pb-indent { margin-inline-start: 84px; }
+/* The whole height of the row is the checkbox's to press and drag from. */
+.pb-pick { align-self: stretch; margin-block: -10px; display: flex; }
+.pb-pick-hit { flex: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pb-pkg-row--picked { background: var(--color-primary-tint); }
+.pb-table--painting { user-select: none; -webkit-user-select: none; }
+.pb-table--painting .pb-pkg-row--click { cursor: default; }
+
 @media (hover: hover) and (pointer: fine) {
-  .pb-pkg-row:not(.pb-pkg-row--hit):hover { background: var(--color-surface-pearl); }
+  .pb-pkg-row:not(.pb-pkg-row--hit):not(.pb-pkg-row--picked):hover { background: var(--color-surface-pearl); }
   .pb-tab:not([aria-selected="true"]):hover { border-color: var(--color-border-strong); }
 }
 

@@ -8,7 +8,7 @@ import { Plus, ScanLine, X } from "lucide-react";
 import { itemMatches, packageOwnMatches, type PackageView } from "@/app/lib/packages/contract";
 import { scannedLabelId, seq2 } from "@/app/lib/packages/ids";
 import { PACKAGES_PARAMS, packageHref } from "@/app/lib/links";
-import { Alert, Skeleton, Snackbar, SearchableCombobox } from "@/components/ui";
+import { Alert, Checkbox, Skeleton, Snackbar, SearchableCombobox } from "@/components/ui";
 import PackageScanIntakeDialog from "@/app/components/packages/PackageScanIntakeDialog";
 import { useCanIntake } from "@/app/components/packages/useCanIntake";
 import PackageDeleteDialog from "@/app/components/packages/PackageDeleteDialog";
@@ -18,6 +18,9 @@ import { fmtDate } from "@/app/components/packages/packageUi";
 import { useGlobalScanner } from "@/lib/hooks/useGlobalScanner";
 import { useUrlState, useUrlTextField } from "@/lib/hooks/useUrlState";
 import PackageRow, { stageOf, type Stage } from "./PackageRow";
+import { BulkIntakeBar, BulkIntakeReport, takenText, type BulkProgress } from "./BulkIntakeBar";
+import { usePaintSelect } from "./usePaintSelect";
+import type { BulkIntakeResult } from "@/app/lib/packages/bulk-intake";
 import { sendJson } from "@/lib/api/client";
 import { useInvalidatePackages, usePackages, useSentLookup } from "../data";
 import { customerOptions, useCustomers, useItemTypes, usePackageTypes, useShipments, type Option } from "@/app/components/lookups";
@@ -47,6 +50,9 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "external", label: "הושלמו · ממתינים לאישור גורם חיצוני" },
   { key: "done", label: "הושלמו · ממתינים ליציאה" },
 ];
+
+/** Boxes per bulk-intake request (the server takes at most MAX_BULK_INTAKE). */
+const BULK_CHUNK = 25;
 
 const URL_DEFAULTS = { tab: "test", [PACKAGES_PARAMS.q]: "", customer: "", [PACKAGES_PARAMS.shipment]: "", type: "", step: "" };
 
@@ -175,6 +181,51 @@ export default function PackagesBoard() {
     onError: (e) => setToast({ text: failureText(e, ACTION_FAILED_TEXT), error: true }),
   });
 
+  // Bulk intake: the list's pending boxes, picked by their checkboxes (one, or painted by a drag)
+  // or all of them, taken in a few at a time, one report at the end.
+  const pickable = React.useMemo(
+    () => (canIntake && !sentView ? list.filter((p) => p.status === "pending" && !p.shipment_is_sent).map((p) => p.item_id) : []),
+    [canIntake, sentView, list],
+  );
+  const pickableSet = React.useMemo(() => new Set(pickable), [pickable]);
+  const paint = usePaintSelect(pickable);
+  // Picks the filter now hides are neither counted nor taken in.
+  const picked = pickable.filter((id) => paint.selected.has(id));
+  const [bulkProgress, setBulkProgress] = React.useState<BulkProgress | null>(null);
+  const [bulkReport, setBulkReport] = React.useState<BulkIntakeResult | null>(null);
+  const bulk = useMutation({
+    mutationFn: async ({ ids, mode }: { ids: string[]; mode: BulkProgress["mode"] }) => {
+      const out: BulkIntakeResult = { taken: [], failed: [] };
+      setBulkReport(null);
+      setBulkProgress({ mode, done: 0, total: ids.length });
+      try {
+        for (let i = 0; i < ids.length; i += BULK_CHUNK) {
+          const part = ids.slice(i, i + BULK_CHUNK);
+          const r = await sendJson<BulkIntakeResult>("/api/packages/intake/bulk", "POST", { ids: part }, "הקליטה המרוכזת נכשלה");
+          out.taken.push(...r.taken);
+          out.failed.push(...r.failed);
+          setBulkProgress({ mode, done: i + part.length, total: ids.length });
+        }
+      } catch (e) {
+        // A request refused whole (no connection, no permission): the boxes not answered for yet.
+        const answered = new Set([...out.taken, ...out.failed].map((x) => x.id));
+        const why = failureText(e, "הקליטה המרוכזת נכשלה");
+        for (const id of ids) if (!answered.has(id)) out.failed.push({ id, error: why });
+      } finally {
+        setBulkProgress(null);
+      }
+      return out;
+    },
+    onSuccess: (r) => {
+      invalidate();
+      paint.clear();
+      if (r.failed.length > 0) setBulkReport(r);
+      else setToast({ text: `${takenText(r.taken.length)} · ${r.taken.length === 1 ? "ממתין" : "ממתינים"} בעמדת הפתיחה` });
+    },
+  });
+  const bulkBusy = bulkProgress != null;
+  const pickColumn = pickable.length > 0;
+
   // A hardware scan with nothing focused lands in the scan field.
   const scanRef = React.useRef<HTMLInputElement>(null);
   const dialogOpen = intakeOpen || !!labelsFor || !!deleteFor || !!barcodeFor;
@@ -275,10 +326,23 @@ export default function PackagesBoard() {
         )
       )}
 
-      <div className="pb-table">
+      {bulkReport && <BulkIntakeReport report={bulkReport} onClose={() => setBulkReport(null)} />}
+
+      {pickColumn && (
+        <BulkIntakeBar
+          pending={pickable.length}
+          picked={picked.length}
+          progress={bulkProgress}
+          onTakePicked={() => bulk.mutate({ ids: picked, mode: "picked" })}
+          onTakeAll={() => bulk.mutate({ ids: pickable, mode: "all" })}
+          onClearPicked={paint.clear}
+        />
+      )}
+
+      <div className={`pb-table${pickColumn ? " pb-table--pick" : ""}${paint.painting ? " pb-table--painting" : ""}`}>
         <div className="pb-table-inner">
           <div className="pb-grid pb-th" aria-hidden>
-            <span /><span>מזהה המארז</span><span>סוג מארז · לקוח · משלוח</span><span>פריטים</span><span>שלב במסלול · עמדה</span><span>סטטוס</span><span style={{ textAlign: "end" }}>פעולות</span>
+            {pickColumn && <span />}<span /><span>מזהה המארז</span><span>סוג מארז · לקוח · משלוח</span><span>פריטים</span><span>שלב במסלול · עמדה</span><span>סטטוס</span><span style={{ textAlign: "end" }}>פעולות</span>
           </div>
 
           {firstLoad && Array.from({ length: 6 }, (_, i) => (
@@ -303,6 +367,18 @@ export default function PackagesBoard() {
               onLabels={() => setLabelsFor(p)}
               onDelete={() => setDeleteFor(p)}
               onBarcode={(it) => setBarcodeFor({ id: it.item_id })}
+              pickColumn={pickColumn}
+              picked={paint.selected.has(p.item_id) && pickableSet.has(p.item_id)}
+              pick={pickableSet.has(p.item_id) ? (
+                <span className="pb-pick-hit" onPointerDown={bulkBusy ? undefined : (e) => paint.onPickPointerDown(p.item_id, e)}>
+                  <Checkbox
+                    checked={paint.selected.has(p.item_id)}
+                    disabled={bulkBusy}
+                    onChange={() => paint.toggle(p.item_id)}
+                    aria-label={`בחירת מארז ${p.item_id} לקליטה`}
+                  />
+                </span>
+              ) : null}
             />
           ))}
 
