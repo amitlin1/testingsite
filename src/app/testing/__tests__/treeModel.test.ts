@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { QueueRow, ShipmentProgress } from "@/app/lib/testing/contract";
 import { ItemStatus } from "@/lib/item-status";
 import {
-  NO_KEY, buildTree, customerLabel, nearestNode, nextToStart, nodeInTree, nodeOf, rowsOfNode, shipmentNodeOf, urlOfNode, waitLabel,
+  NO_KEY, buildTree, customerLabel, inNode, nearestNode, nextToStart, nodeInTree, nodeOf, rowsOfNode, shipmentNodeOf, urlOfNode, waitLabel,
 } from "../queue/treeModel";
 
 const row = (id: number, over: Partial<QueueRow> = {}): QueueRow => ({
@@ -101,4 +101,13 @@ test("the open node's rows: waiting first, the longest wait first; the next to s
 test("a wait reads in minutes under an hour, in hours after", () => {
   assert.equal(waitLabel(12 * 60 + 30), "12 דק׳");
   assert.equal(waitLabel(84 * 60), "1:24 שע׳");
+});
+
+test("inNode: a box held before the closing station shows under its own customer / shipment only", () => {
+  const box = { customer_id: 7, shipment_id: 9 };
+  assert.equal(inNode(box, { kind: "all" }), true);
+  assert.equal(inNode(box, { kind: "customer", customer: "7" }), true);
+  assert.equal(inNode(box, { kind: "customer", customer: "8" }), false);
+  assert.equal(inNode(box, { kind: "shipment", customer: "7", shipment: "9" }), true);
+  assert.equal(inNode(box, { kind: "shipment", customer: "7", shipment: "10" }), false);
 });
