@@ -1,17 +1,50 @@
 /* PhotoUploader.tsx: the upload button at touch height, and the filmstrip tiles (buttons: Tab +
-   Enter pick the frame shown large). */
+   Enter pick the frame shown large). A tile sits in a wrapper that carries its size, so a photo's
+   remove button can be the tile's sibling (a button may not hold another button). */
 .sh-btn.tst-photo-btn { min-height: 56px; }
-.tst-film {
-  all: unset;
-  box-sizing: border-box;
+.tst-film-wrap {
   position: relative;
   flex: 1 1 150px;
   min-width: 130px;
   max-width: 280px;
   aspect-ratio: 4 / 3;
+}
+.tst-film {
+  all: unset;
+  box-sizing: border-box;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
   border-radius: 13px;
   overflow: hidden;
   cursor: pointer;
   background: var(--color-canvas-parchment);
 }
 .tst-film:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 2px; }
+
+/* A photo's remove: always shown (stations are touch screens, no hover), top end corner —
+   the check / failed mark has the start corner, the number the bottom. */
+.tst-film-remove {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 5px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-canvas) 90%, transparent);
+  border: 1px solid var(--color-hairline);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-ink) 18%, transparent);
+}
+.tst-film-remove:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 2px; }
+.tst-film-remove:active { transform: scale(.94); }
+@media (hover: hover) and (pointer: fine) {
+  .tst-film-remove:hover { color: var(--color-destructive); border-color: var(--color-destructive); }
+}

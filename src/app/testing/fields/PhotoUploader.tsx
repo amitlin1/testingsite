@@ -19,8 +19,26 @@ export type RefImg = { id: number; url: string };
 const MAX_PHOTO_MB = 100;
 const MAX_PHOTO_BYTES = MAX_PHOTO_MB * 1024 * 1024;
 
-/** One filmstrip tile: a reference image or a photo, picking the frame shown large. */
-function FilmTile({ src, label, active, shot, badge, onClick }: {
+/** One filmstrip tile: a reference image or a photo, picking the frame shown large. A photo has
+ *  its own remove button in the corner (a sibling of the tile's button, not inside it), so any
+ *  photo can be removed without first opening it large. */
+function FilmTile({ src, label, active, shot, badge, onClick, onRemove }: {
+  src?: string; label: string; active: boolean; shot?: DraftShot; badge?: string; onClick: () => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <div className="tst-film-wrap">
+      <FilmButton src={src} label={label} active={active} shot={shot} badge={badge} onClick={onClick} />
+      {onRemove && (
+        <button type="button" className="tst-film-remove" onClick={onRemove} title="הסר תמונה" aria-label={`הסר את ${label}`}>
+          <CloseIcon sx={{ fontSize: 15 }} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function FilmButton({ src, label, active, shot, badge, onClick }: {
   src?: string; label: string; active: boolean; shot?: DraftShot; badge?: string; onClick: () => void;
 }) {
   return (
@@ -183,7 +201,8 @@ export function PhotoUploader({ photos, refImages, onPick, onRemove }: {
               {photos.map((shot, i) => (
                 <FilmTile key={i} src={shot.previewUrl} shot={shot} badge={String(i + 1)}
                   label={`התמונה שלי ${i + 1}${shot.failed ? " — ההעלאה נכשלה" : shot.uploading ? " — מעלה" : ""}`}
-                  active={active.kind === "shot" && active.idx === i} onClick={() => setActive({ kind: "shot", idx: i })} />
+                  active={active.kind === "shot" && active.idx === i} onClick={() => setActive({ kind: "shot", idx: i })}
+                  onRemove={() => onRemove(i)} />
               ))}
             </Box>
           ) : (

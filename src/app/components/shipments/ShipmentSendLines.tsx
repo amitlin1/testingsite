@@ -40,6 +40,9 @@ type Props = {
     sent: SentRow[];
     /** Several shipments go out together: each section names its shipment. */
     titled: boolean;
+    /** `sent` is this opening's fresh answer (not a failed or pending read): only then are the
+     *  lines filled by themselves, since a cap read from nothing would offer too much. */
+    sentReady: boolean;
 };
 
 /**
@@ -47,7 +50,7 @@ type Props = {
  * its lines — box type and boxes, each up to what was declared less what
  * already went out (send.ts maxToSend; POST /api/shipment-history refuses more).
  */
-export default function ShipmentSendLines({ control, index, shipment, sent, titled }: Props) {
+export default function ShipmentSendLines({ control, index, shipment, sent, titled, sentReady }: Props) {
     const name = `groups.${index}.items` as const;
     const { fields, append, remove, replace } = useFieldArray({ control, name });
     const lines = useWatch({ control, name });
@@ -55,6 +58,18 @@ export default function ShipmentSendLines({ control, index, shipment, sent, titl
     const lineErrors = errors.groups?.[index]?.items;
     const available = shipment.shipment_items || [];
     const left = remainingLines(available, sent);
+
+    // The shipment already says what it holds: once what went out of it is known, the lines start
+    // as everything still to send — a line per box type with its whole remainder, as "מלא את כל
+    // היתרה" — and the worker lowers or removes what does not go. Once per opening (the dialog's
+    // content mounts with it), and only over lines nobody has touched yet.
+    const autoFilled = React.useRef(false);
+    React.useEffect(() => {
+        if (autoFilled.current || !sentReady) return;
+        autoFilled.current = true;
+        const untouched = (lines ?? []).every((l) => !l.item_type_id && l.amount === "");
+        if (untouched && left.length > 0) replace(left);
+    }, [sentReady, lines, left, replace]);
 
     // The send counts boxes as declared, not as tested: say what is still not
     // done before the shipment is closed by it.
