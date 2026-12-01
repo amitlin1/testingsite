@@ -104,6 +104,13 @@ export const FileManagerKeys = {
   validName: (name: string): boolean =>
     name.trim() !== '' && name !== '.' && name !== '..' && !name.includes('/') && !name.includes('\\'),
   build: (folderPath: string, fileName: string): string => `${folderPath}${fileName}`,
+  /** The n-th free variant of a name, as file explorers number copies: "image.jpg" →
+   *  "image (1).jpg"; a name without an extension (or a dotfile) gets the number at its end. */
+  numbered(name: string, n: number): string {
+    if (n <= 0) return name;
+    const dot = name.lastIndexOf('.');
+    return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
+  },
   /** The path of an entry renamed in place (a folder keeps its trailing slash). */
   renamed(fullPath: string, isFolder: boolean, newName: string): string {
     const lastSlash = isFolder ? fullPath.lastIndexOf('/', fullPath.length - 2) : fullPath.lastIndexOf('/');

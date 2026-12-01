@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { deleteItemFile, uploadItemFiles } from "@/lib/api/direct-upload";
+import { concurrencyLimit } from "@/lib/async";
 import type { DraftShot } from "@/app/lib/station-fields/evaluate";
 import type { PassFailValue } from "@/app/testing/fields/PassFail";
 
@@ -17,6 +18,25 @@ export const shotKeys = (ph: Photos) => ph.photos.map((s) => s.objectKey).filter
 
 /** A shot list's update: a function of the shots as they are when it runs. */
 export type SetShots = (fn: (shots: DraftShot[]) => DraftShot[]) => void;
+
+/** Every shot of the page goes through one queue, at most 3 on the wire at once: a drop of 30
+ *  photos shows 30 tiles at once (uploading), and they reach storage in turn instead of opening
+ *  30 transfers on the station's Wi-Fi together. Shared by all the popups and fields. */
+const shotQueue = concurrencyLimit(3);
+
+/** Where each shot that reached storage lives, by its object key — so a shot removed anywhere on
+ *  screen is taken back from storage too, a route "צילום" field (FieldRow PhotoControl) included,
+ *  which only holds the key. */
+const landed = new Map<string, { targetId: string | number; workerId: number | null | undefined }>();
+
+/** Take a removed shot back from storage (deleteItemFile, a soft delete). A key this page did not
+ *  upload (a preview's, or one already taken back) is left alone. */
+export function takeBackShot(objectKey: string): void {
+  const at = landed.get(objectKey);
+  if (!at) return;
+  landed.delete(objectKey);
+  void deleteItemFile(at.targetId, objectKey, at.workerId);
+}
 
 /**
  * A station's shots on their way to storage (browser → MinIO, uploadItemFiles), tagged by photo
@@ -36,8 +56,9 @@ export function useShotUpload(workerId: number | null | undefined, stationTypeId
   const upload = React.useCallback(async (targetId: string | number, file: File, photoType: string | null): Promise<string | null> => {
     if (photoType === null) return null;
     try {
-      const [result] = await uploadItemFiles(targetId, [file], { workerId, stationTypeId, photoType });
+      const [result] = await shotQueue(() => uploadItemFiles(targetId, [file], { workerId, stationTypeId, photoType }));
       if (!result?.objectKey) console.error("station photo upload failed", result?.error);
+      if (result?.objectKey) landed.set(result.objectKey, { targetId, workerId });
       return result?.objectKey ?? null;
     } catch (e) {
       console.error("station photo upload failed", e);
@@ -50,17 +71,20 @@ export function useShotUpload(workerId: number | null | undefined, stationTypeId
     setShots((shots) => [...shots, { previewUrl, uploading: true }]);
     void upload(targetId, file, photoType).then((key) => {
       if (dropped.current.delete(previewUrl)) {
-        if (key) void deleteItemFile(targetId, key, workerId);
+        if (key) takeBackShot(key);
         return;
       }
       setShots((shots) => shots.map((s) => (s.previewUrl === previewUrl ? { ...s, objectKey: key ?? undefined, uploading: false, failed: key == null } : s)));
     });
-  }, [upload, workerId]);
+  }, [upload]);
 
   const remove = React.useCallback((targetId: string | number, shot: DraftShot | undefined) => {
     if (!shot) return;
-    if (shot.objectKey) void deleteItemFile(targetId, shot.objectKey, workerId);
-    else if (shot.uploading) dropped.current.add(shot.previewUrl);
+    if (shot.objectKey) {
+      // Normally in `landed`; a key from before (a reopened run) still goes, by its target.
+      if (landed.has(shot.objectKey)) takeBackShot(shot.objectKey);
+      else void deleteItemFile(targetId, shot.objectKey, workerId);
+    } else if (shot.uploading) dropped.current.add(shot.previewUrl);
   }, [workerId]);
 
   return { upload, pick, remove };

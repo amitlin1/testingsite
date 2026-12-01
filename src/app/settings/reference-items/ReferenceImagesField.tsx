@@ -5,7 +5,7 @@ import { Button, IconButton } from "@/components/ui";
 import { Close as CloseIcon } from "@/components/ui/icons";
 import { CloudUploadOutlined as CloudUploadOutlinedIcon } from "@/components/ui/icons";
 import { Star as StarIcon } from "@/components/ui/icons";
-import { MAX_IMAGE_SIZE_MB } from "@/app/lib/reference-items/wire";
+import { MAX_IMAGE_SIZE, MAX_IMAGE_SIZE_MB } from "@/app/lib/reference-items/wire";
 import type { ReferenceStation } from "@/app/lib/reference-items/stations";
 import type { FormImage, StationsFor } from "./referenceForm";
 import Image from "next/image";
@@ -95,9 +95,17 @@ function StationSection({ idPrefix, station, index, images, thumb, onAddFiles, n
   note?: string;
 }) {
   const [dragOver, setDragOver] = React.useState(false);
+  // The files of the last pick that were left out (not an image, or over the cap): the rest
+  // go in, and these are named here, so one big file never holds the others back at save.
+  const [rejected, setRejected] = React.useState<string[]>([]);
   const fileRef = React.useRef<HTMLInputElement | null>(null);
   const nameId = `${idPrefix}-st-${station.id}`;
-  const add = onAddFiles ? (files: File[]) => { if (files.length > 0) onAddFiles(station.id, files); } : null;
+  const add = onAddFiles ? (files: File[]) => {
+    const bad = files.filter((f) => !f.type.startsWith("image/") || f.size > MAX_IMAGE_SIZE);
+    setRejected(bad.map((f) => (f.type.startsWith("image/") ? `${f.name} (גדולה מ-${MAX_IMAGE_SIZE_MB}MB)` : `${f.name} (לא תמונה)`)));
+    const good = files.filter((f) => !bad.includes(f));
+    if (good.length > 0) onAddFiles(station.id, good);
+  } : null;
 
   return (
     <section
@@ -119,6 +127,12 @@ function StationSection({ idPrefix, station, index, images, thumb, onAddFiles, n
         )}
       </div>
       {note && <p className="ri-station__note">{note}</p>}
+      {rejected.length > 0 && (
+        <p className="ri-station__rejected" role="alert">
+          לא נוספו: {rejected.join(" · ")}
+          <button type="button" className="ri-station__rejected-close" onClick={() => setRejected([])}>סגירה</button>
+        </p>
+      )}
       {images.length > 0 ? (
         <div className="ri-thumbs">{images.map(thumb)}</div>
       ) : add && (

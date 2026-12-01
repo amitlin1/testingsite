@@ -74,3 +74,13 @@ test("the file manager never touches the folders the app writes", () => {
     assert.equal(FileManagerKeys.isAppManaged(p), false, p);
   }
 });
+
+test("file-manager copy names are numbered as a file explorer does", () => {
+  const { numbered } = FileManagerKeys;
+  assert.equal(numbered("image.jpg", 0), "image.jpg");
+  assert.equal(numbered("image.jpg", 1), "image (1).jpg");
+  assert.equal(numbered("archive.tar.gz", 2), "archive.tar (2).gz");
+  assert.equal(numbered("README", 1), "README (1)");
+  assert.equal(numbered(".env", 1), ".env (1)");
+  assert.equal(FileManagerKeys.validName(numbered("image.jpg", 3)), true);
+});

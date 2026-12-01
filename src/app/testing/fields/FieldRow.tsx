@@ -12,6 +12,7 @@ import {
 } from "./fieldsBlockModel";
 import { PassFail } from "./PassFail";
 import { PhotoUploader, type RefImg } from "./PhotoUploader";
+import { takeBackShot } from "@/app/testing/tests-popups/shots";
 import type { DraftPatch } from "./drafts";
 import "@/components/ui/controls.css";
 import "./fields.css";
@@ -217,18 +218,30 @@ function PhotoControl({ def, draft, onChange, labelId, helpId, uploadPhoto }: {
   def: PhotoField; draft: FieldDraft | undefined; onChange: (patch: DraftPatch) => void;
   labelId: string; helpId: string | undefined; uploadPhoto: UploadFieldPhoto | undefined;
 }) {
+  // Shots removed while still uploading: taken back from storage as soon as they land.
+  const dropped = React.useRef<Set<string>>(new Set());
   const pick = (file: File) => {
     const previewUrl = URL.createObjectURL(file);
     onChange(addShot(previewUrl));
     const upload = uploadPhoto ? uploadPhoto(file, def.photo_type) : Promise.resolve(null);
     upload.then(
-      (key) => onChange(settleShot(previewUrl, key)),
-      () => onChange(settleShot(previewUrl, null)),
+      (key) => {
+        if (dropped.current.delete(previewUrl)) { if (key) takeBackShot(key); return; }
+        onChange(settleShot(previewUrl, key));
+      },
+      () => { dropped.current.delete(previewUrl); onChange(settleShot(previewUrl, null)); },
     );
+  };
+  // A shot removed on screen is removed from storage too, as in the stations' own photo steps.
+  const remove = (index: number) => {
+    const shot = draft?.photos?.[index];
+    if (shot?.objectKey) takeBackShot(shot.objectKey);
+    else if (shot?.uploading) dropped.current.add(shot.previewUrl);
+    onChange(removeShot(index));
   };
   return (
     <div role="group" aria-labelledby={labelId} aria-describedby={helpId}>
-      <PhotoUploader photos={draft?.photos ?? []} refImages={NO_REF_IMAGES} onPick={pick} onRemove={(i) => onChange(removeShot(i))} />
+      <PhotoUploader photos={draft?.photos ?? []} refImages={NO_REF_IMAGES} onPick={pick} onRemove={remove} />
     </div>
   );
 }

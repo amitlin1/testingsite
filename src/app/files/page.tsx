@@ -44,7 +44,7 @@ import { FileManagerKeys } from "@/lib/storage/keys";
 import type { FileItem } from "@/lib/storage/contract";
 import { ApiError, getArray, sendJson } from "@/lib/api/client";
 import { mapWithConcurrency } from "@/lib/async";
-import { uploadFileManagerFile } from "@/lib/api/direct-upload";
+import { fileManagerNamer, uploadFileManagerFile } from "@/lib/api/direct-upload";
 import { failureText } from "@/app/components/failureText";
 import "./files.css";
 
@@ -69,6 +69,8 @@ interface UploadFileState {
   progress: number;
   status: "pending" | "uploading" | "done" | "error";
   error?: string;
+  /** The name it was saved under, when the folder already had one like it. */
+  savedAs?: string;
 }
 
 /** The folder's entries, or null when they could not be read. */
@@ -165,13 +167,16 @@ export default function FilesPage() {
       // real transfer. A few at a time so a big drop does not open dozens of
       // connections at once. presign/confirm go through apiFetch, so an expired
       // session is refreshed like everywhere else.
+      // One namer for the selection: a name already in the folder, or already
+      // given to another file of this selection, is saved as "name (1).ext".
+      const namer = fileManagerNamer();
       void mapWithConcurrency(selectedFiles, 3, async (file, index) => {
         patch(index, { status: "uploading" });
         try {
-          await uploadFileManagerFile(currentPath, file, (loaded, total) =>
+          const savedAs = await uploadFileManagerFile(currentPath, file, (loaded, total) =>
             patch(index, { progress: total > 0 ? Math.round((loaded / total) * 100) : 0 }),
-          );
-          patch(index, { progress: 100, status: "done" });
+          namer);
+          patch(index, { progress: 100, status: "done", savedAs: savedAs !== file.name ? savedAs : undefined });
         } catch (e) {
           patch(index, {
             status: "error",
@@ -568,6 +573,9 @@ export default function FilesPage() {
                     <FileIcon name={f.file.name} sx={{ fontSize: 18 }} />
                     <span style={{ fontSize: "var(--text-body-sm)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {f.file.name}
+                      {f.savedAs && (
+                        <span style={{ color: "var(--color-ink-muted-48)" }}> · כבר יש קובץ בשם הזה, נשמר בשם {f.savedAs}</span>
+                      )}
                     </span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
