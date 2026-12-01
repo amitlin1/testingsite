@@ -41,9 +41,9 @@ export function testingQueueHref({ station, item }: { station?: string | number 
   return qs ? `/testing?${qs}` : "/testing";
 }
 
-/** The package types screen, opened on a package type (its `type` URL state). */
+/** הגדרות › סוגי פריטים ומארזים, opened on a package type's editor (its `type` URL state). */
 export function settingsPackagesHref(typeId?: number | null): string {
-  return typeId == null ? "/settings/packages" : `/settings/packages?type=${typeId}`;
+  return typeId == null ? "/settings/item-types" : `/settings/item-types?type=${typeId}`;
 }
 
 /** The stations screen, opened on a station type and optionally one of its stations (its `type` /

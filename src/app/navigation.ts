@@ -63,8 +63,8 @@ export const SETTINGS: NavEntry = { href: "/settings", label: "הגדרות מע
 export const SETTINGS_PAGES = [
   { href: "/settings/users", label: "משתמשים והרשאות", icon: Lock },
   { href: "/settings/customers", label: "לקוחות", icon: People },
-  { href: "/settings/item-types", label: "סוגי פריטים", icon: Category },
-  { href: "/settings/packages", label: "מארזים", icon: Inventory },
+  // The package types live here too (/settings/packages redirects here).
+  { href: "/settings/item-types", label: "סוגי פריטים ומארזים", icon: Category },
   { href: "/settings/sources", label: "ניהול מקורות", icon: Source },
   { href: "/settings/item-status", label: "סטטוסי פריט", icon: AssignmentTurnedIn },
   { href: "/settings/test-station-status", label: "סטטוסי עמדת בדיקה", icon: EventNote },
@@ -137,6 +137,6 @@ export const PALETTE_DESTINATIONS: readonly PaletteDestination[] = [
   toPage("routes", "/settings/testing-routes", "הגדרות", SettingsGlyph),
   toPage("popup-templates", "/settings/popup-templates", "הגדרות", SettingsGlyph),
   toPage("itemtypes", "/settings/item-types", "הגדרות", Tag),
-  { id: "pkgtypes", label: "סוגי מארזים", sub: "הגדרות · תכולת מארז ומסלול", icon: Package, href: "/settings/packages" },
+  { id: "pkgtypes", label: "סוגי מארזים", sub: "הגדרות · תכולת מארז ומסלול", icon: Package, href: "/settings/item-types" },
   toPage("reference", "/settings/reference-items", "הגדרות", Package),
 ];
