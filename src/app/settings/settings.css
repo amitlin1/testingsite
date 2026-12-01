@@ -17,7 +17,7 @@
   padding: var(--space-xl) var(--space-lg);
 }
 .settings-page {
-  width: 94%;
+  width: var(--page-width);
   margin-inline: auto;
   min-height: 100%;
   display: flex;
@@ -36,7 +36,6 @@
 }
 @media (max-width: 640px) {
   .settings-content { padding: var(--space-md); }
-  .settings-page { width: 100%; }
 }
 
 /* ------------------------------------------------------- shared pieces --- */

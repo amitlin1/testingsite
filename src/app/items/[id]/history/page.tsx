@@ -372,7 +372,8 @@ export default function ItemHistoryPage() {
   if (fileTab !== "all" && !fileTabs.some((t) => t.key === fileTab)) setFileTab("all");
 
   const shell: React.CSSProperties = {
-    maxWidth: 1240,
+    boxSizing: "border-box",
+    width: "var(--page-width)",
     margin: "0 auto",
     padding: "var(--space-lg) var(--space-lg) var(--space-xxl)",
     color: INK,

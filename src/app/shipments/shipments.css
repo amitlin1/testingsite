@@ -4,6 +4,19 @@
    Tokens only. Imported once, by the shipments page.
    ========================================================================= */
 
+/* ---- filters card --------------------------------------------------------
+   The packages board's card (.pb-filters): the toolbar fields, the status
+   toggles and the active-filter chips, one row each. */
+.shp-filters {
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--r-card);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 /* ---- status filters ------------------------------------------------------
    The six counts that filter the table are toggles, not tiles: a compact row
    of pills whose pressed state is the selection (aria-pressed). The table
@@ -61,6 +74,7 @@
   gap: var(--space-md);
   flex-wrap: wrap;
   margin-inline-start: auto;
+  align-self: flex-start; /* the top of the row, on the fields' labels' line */
   font-size: var(--text-small);
   color: var(--color-ink-muted-48);
 }
@@ -122,21 +136,34 @@
   .shp-items-row--wide { grid-template-columns: minmax(0, 1fr) 96px 32px; }
 }
 
-/* Returning several shipments together (ShipmentTable): the button above the
-   table, and while picking, the count and what to do with it. */
+/* Returning several shipments together (ShipmentTable): on the far (left)
+   side of the status toggles' row. The button starts picking; while picking,
+   a strip the height of a toggle says what is picked and holds the return
+   and the cancel. */
 .shp-return-bar {
+  margin-inline-start: auto; /* pushed to the left, in RTL */
   display: flex;
   align-items: center;
-  justify-content: flex-end; /* the left side, in RTL */
-  gap: var(--space-sm);
-  flex-wrap: wrap;
 }
-.shp-return-bar__count {
+.shp-return-band {
+  box-sizing: border-box;
+  min-height: 36px; /* a status toggle's height */
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 1px 4px;
+  padding-inline-start: 14px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--color-primary-border);
+  background: var(--color-primary-tint);
   font-size: var(--text-body-sm);
-  font-weight: var(--fw-semibold);
   color: var(--color-ink);
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+.shp-return-band__icon { color: var(--color-primary); flex-shrink: 0; }
+.shp-return-band__text { margin-inline-end: var(--space-xs); font-variant-numeric: tabular-nums; }
+.shp-return-band__text strong { font-weight: var(--fw-semibold); }
+.shp-return-band__hint { color: var(--color-ink-muted-70); }
 
 /* One source shipment's part of a return of several (ShipmentSendLines). */
 .shp-send-group__title {

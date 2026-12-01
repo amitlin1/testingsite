@@ -350,31 +350,9 @@ export default function ShipmentTable() {
                 </Button>
             </div>
 
-            {/* Status filters: six counts that narrow the table (toggles), then
-                the two figures that only summarise. Counts follow the toolbar
-                filters below. */}
-            <div className="shp-kpi-bar">
-                <div className="shp-kpis" role="group" aria-label="סינון לפי מצב המשלוח">
-                    {KPI_ORDER.map((key) => (
-                        <button
-                            key={key}
-                            type="button"
-                            className="shp-kpi"
-                            aria-pressed={kpiFilter === key}
-                            onClick={() => toggleKpi(key)}
-                        >
-                            {KPI_LABELS[key]}
-                            <span className="shp-kpi__count">{countsKnown ? kpiCount[key] : EM_DASH}</span>
-                        </button>
-                    ))}
-                </div>
-                <div className="shp-stats">
-                    <span>מארזים שנקלטו <strong>{countsKnown ? kpis.sampledTotal : EM_DASH}</strong></span>
-                    <span>מארזים שסיימו מתוך שנקלטו <strong>{countsKnown && kpis.donePct !== null ? `${kpis.donePct}%` : EM_DASH}</strong></span>
-                </div>
-            </div>
-
-            <div>
+            {/* One filters card, as on the packages board: the toolbar fields,
+                then the status toggles in a row of their own. */}
+            <div className="shp-filters">
                 <div style={{ display: "flex", gap: "var(--space-sm)", alignItems: "flex-end", flexWrap: "wrap" }}>
                     <div style={{ flex: 1, minWidth: 220, maxWidth: 340 }}>
                         <FieldLabel htmlFor="shipments-search">חיפוש</FieldLabel>
@@ -421,53 +399,82 @@ export default function ShipmentTable() {
                             נקה
                         </Button>
                     )}
+
+                    {/* The two figures that only summarise, on the far side of the
+                        fields, on the fields' own line. */}
+                    <div className="shp-stats">
+                        <span>מארזים שנקלטו <strong>{countsKnown ? kpis.sampledTotal : EM_DASH}</strong></span>
+                        <span>מארזים שסיימו מתוך שנקלטו <strong>{countsKnown && kpis.donePct !== null ? `${kpis.donePct}%` : EM_DASH}</strong></span>
+                    </div>
+                </div>
+
+                {/* Status filters: six counts that narrow the table (toggles), then
+                    the return of several shipments. Counts follow the toolbar
+                    filters above. */}
+                <div className="shp-kpi-bar">
+                    <div className="shp-kpis" role="group" aria-label="סינון לפי מצב המשלוח">
+                        {KPI_ORDER.map((key) => (
+                            <button
+                                key={key}
+                                type="button"
+                                className="shp-kpi"
+                                aria-pressed={kpiFilter === key}
+                                onClick={() => toggleKpi(key)}
+                            >
+                                {KPI_LABELS[key]}
+                                <span className="shp-kpi__count">{countsKnown ? kpiCount[key] : EM_DASH}</span>
+                            </button>
+                        ))}
+                    </div>
+                    {/* Returning several shipments together, on the far side of the
+                        status toggles: the button starts picking rows (a check box on each),
+                        then the strip says what is picked and sends them into one
+                        return (ShipmentSendPopup). */}
+                    <div className="shp-return-bar" role={picker.active ? "status" : undefined}>
+                        {picker.active ? (
+                            <div className="shp-return-band">
+                                <Send size={16} strokeWidth={1.85} className="shp-return-band__icon" aria-hidden />
+                                <span className="shp-return-band__text">
+                                    {picker.picked.length === 0
+                                        ? <span className="shp-return-band__hint">סמנו בטבלה משלוחים להחזרה</span>
+                                        : <>נבחרו <strong>{picker.picked.length === 1 ? "משלוח אחד" : `${picker.picked.length} משלוחים`}</strong></>}
+                                </span>
+                                <Button
+                                    size="small"
+                                    disabled={picker.picked.length === 0}
+                                    onClick={() => openSend(picker.picked)}
+                                >
+                                    החזר
+                                </Button>
+                                <Button size="small" variant="text" color="inherit" onClick={picker.stop}>
+                                    ביטול
+                                </Button>
+                            </div>
+                        ) : (
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                startIcon={<Send size={15} strokeWidth={1.85} />}
+                                disabled={!countsKnown || kpis.pending === 0}
+                                title={countsKnown && kpis.pending === 0 ? "אין משלוחים שלא נשלחו" : "בחירת כמה משלוחים והחזרתם יחד, באותו משלוח יוצא"}
+                                onClick={picker.start}
+                            >
+                                החזר משלוחים
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 {/* One removable chip per active filter — the same Chip the
                     dashboard header uses, with its own named × button. */}
                 {anyFilter && (
-                    <div style={{ display: "flex", gap: "var(--space-xs)", flexWrap: "wrap", alignItems: "center", marginTop: "var(--space-sm)" }}>
+                    <div style={{ display: "flex", gap: "var(--space-xs)", flexWrap: "wrap", alignItems: "center" }}>
                         {search.trim() && <Chip size="small" color="primary" label={`חיפוש: ${search}`} onDelete={() => setSearch("")} />}
                         {customerFilter && <Chip size="small" color="primary" label={`לקוח: ${customerFilter}`} onDelete={() => setCustomerFilter(null)} />}
                         {startDate && <Chip size="small" color="primary" label={`מתאריך: ${formatDate(startDate)}`} onDelete={() => setStartDate("")} />}
                         {endDate && <Chip size="small" color="primary" label={`עד תאריך: ${formatDate(endDate)}`} onDelete={() => setEndDate("")} />}
                         {kpiFilter && <Chip size="small" color="primary" label={KPI_LABELS[kpiFilter]} onDelete={() => setKpiFilter(null)} />}
                     </div>
-                )}
-            </div>
-
-            {/* Returning several shipments together: the button starts picking
-                rows (a check box on each), the bar says what is picked and sends
-                them into one return (ShipmentSendPopup). */}
-            <div className="shp-return-bar" role={picker.active ? "status" : undefined}>
-                {picker.active ? (
-                    <>
-                        <span className="shp-return-bar__count">
-                            {picker.picked.length === 0 ? "סמנו את המשלוחים להחזרה" : `נבחרו ${picker.picked.length} משלוחים להחזרה`}
-                        </span>
-                        <Button
-                            size="small"
-                            startIcon={<Send size={15} strokeWidth={1.85} />}
-                            disabled={picker.picked.length === 0}
-                            onClick={() => openSend(picker.picked)}
-                        >
-                            החזר את המשלוחים שנבחרו
-                        </Button>
-                        <Button size="small" variant="outlined" color="inherit" onClick={picker.stop}>
-                            ביטול
-                        </Button>
-                    </>
-                ) : (
-                    <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<Send size={15} strokeWidth={1.85} />}
-                        disabled={!countsKnown || kpis.pending === 0}
-                        title={countsKnown && kpis.pending === 0 ? "אין משלוחים שלא נשלחו" : "בחירת כמה משלוחים והחזרתם יחד, באותו משלוח יוצא"}
-                        onClick={picker.start}
-                    >
-                        החזר משלוחים
-                    </Button>
                 )}
             </div>
 

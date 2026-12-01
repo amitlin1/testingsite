@@ -5,8 +5,10 @@ import "./shipments.css";
 
 export default function ShipmentsPage() {
     return (
-        <Box sx={{ p: 3 }}>
-            <ShipmentTable />
+        <Box sx={{ py: 4, px: 3 }}>
+            <Box sx={{ width: "var(--page-width)", mx: "auto" }}>
+                <ShipmentTable />
+            </Box>
         </Box>
     );
 }

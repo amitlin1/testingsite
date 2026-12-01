@@ -49,8 +49,7 @@
 .sum-band--now { background: var(--color-surface-black); color: var(--color-on-dark); }
 
 .sum-wrap {
-  width: 100%;
-  max-width: 1440px;
+  width: var(--page-width);
   margin: 0 auto;
   padding-inline: clamp(12px, calc(var(--u) * 3), 40px);
   box-sizing: border-box;
