@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { contentTypeOf, parseUploadDescriptors, type PresignResponse } from '@/lib/directUpload/shared';
 import { FileManagerKeys } from '@/lib/storage/keys';
-import { statObject } from '@/lib/storage';
-import { MAX_FILE_SIZE, MAX_FILE_SIZE_MB, issueTicket } from '@/lib/directUpload/server';
+import { listFolder } from '@/lib/storage';
+import { claimPendingKey } from '@/lib/file-registry';
+import { MAX_FILE_SIZE, MAX_FILE_SIZE_MB, PRESIGN_EXPIRY_SECONDS, issueTicket } from '@/lib/directUpload/server';
 import { readJsonObject } from '@/lib/http/request';
 import { errorResponse } from '@/lib/http/errors';
 import { assertManagerPath } from '@/lib/storage/file-manager';
@@ -17,16 +18,19 @@ const MAX_COPY_NUMBER = 999;
 /**
  * POST /api/files/upload/presign — file manager, step 1 of a direct upload.
  *
- * Body (JSON): { files: [{ name, type, size }], path: "folder/sub/" | "", reserved?: string[] }
+ * Body (JSON): { files: [{ name, type, size }], path: "folder/sub/" | "" }
  *
  * Keys are `{path}{name}`, the user's own file names. A name already in the
  * folder is never overwritten: the file gets the next free copy name, as a file
  * explorer numbers them ("image.jpg" → "image (1).jpg"). Phones name photos
- * alike, so this is the common case, not an edge. `reserved` lists the names
- * this same selection was already given by earlier calls (their bytes may not
- * have landed yet), so two files of one selection never get the same key. The
- * ticket's `fileName` is the name the file is saved under; ../confirm takes it.
- * No pending registry row is written here; ../confirm registers on success.
+ * alike, so this is the common case, not an edge.
+ *
+ * Free = not in the folder now (one listing of it) AND claimed here: each name
+ * is held by a pending registry row (claimPendingKey) from this moment, so an
+ * upload still on its way — of this selection, another drop, another user —
+ * keeps its name, and two uploads never get one key. ../confirm flips the row
+ * to active; an upload that never lands frees its name when its ticket expires.
+ * The ticket's `fileName` is the name the file is saved under.
  */
 
 export const POST = withPerm(ACCESS.files, async function POST(request: Request) {
@@ -47,27 +51,40 @@ export const POST = withPerm(ACCESS.files, async function POST(request: Request)
       return NextResponse.json({ error: `שם הקובץ ${badName.name} אינו תקין` }, { status: 400 });
     }
 
-    const taken = new Set<string>(
-      Array.isArray(body.reserved) ? body.reserved.filter((n): n is string => typeof n === 'string') : [],
+    // What the folder holds now: one listing, not a lookup per candidate name.
+    const inFolder = new Set(
+      (await listFolder(folder.path)).filter((e) => !e.isFolder).map((e) => e.key),
     );
-    const freeName = async (name: string): Promise<string | null> => {
+    const staleBefore = new Date(Date.now() - PRESIGN_EXPIRY_SECONDS * 1000);
+
+    const claimName = async (file: (typeof parsed.files)[number]): Promise<string | null> => {
       for (let n = 0; n <= MAX_COPY_NUMBER; n++) {
-        const candidate = FileManagerKeys.numbered(name, n);
-        if (taken.has(candidate)) continue;
-        if (await statObject(FileManagerKeys.build(folder.path, candidate))) continue;
-        return candidate;
+        const name = FileManagerKeys.numbered(file.name, n);
+        const key = FileManagerKeys.build(folder.path, name);
+        if (inFolder.has(key)) continue;
+        const held = await claimPendingKey(
+          {
+            objectKey: key,
+            fileName: name,
+            contentType: contentTypeOf(file),
+            sizeBytes: file.size,
+            entityType: 'file_manager',
+            metadata: { folder: folder.path || '/', uploadedVia: 'direct' },
+          },
+          staleBefore,
+        );
+        if (held) return name;
       }
       return null;
     };
 
-    // One file at a time: each name joins `taken` before the next is chosen.
+    // One file at a time, so the files of one selection never race each other.
     const names: string[] = [];
     for (const file of parsed.files) {
-      const name = await freeName(file.name);
+      const name = await claimName(file);
       if (!name) {
         return NextResponse.json({ error: `יש כבר יותר מדי קבצים בשם ${file.name} בתיקייה` }, { status: 400 });
       }
-      taken.add(name);
       names.push(name);
     }
 

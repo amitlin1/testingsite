@@ -391,11 +391,14 @@ export async function freezeReportIfFinal(itemId: bigint): Promise<void> {
 /** A signature the report refuses: { error, code } with its status. */
 const refuse = (status: number, code: string, message: string) => new HttpError(status, message, { code });
 
-/** Store a drawn signature (closing or final) in MinIO and register it. */
+/** Store a drawn signature (closing or final) in MinIO and register it. The register is awaited
+ *  (it never throws — the registry is best-effort): a refused signature's dropSignature must
+ *  find the row already there to mark it deleted, or a late insert would leave it active over
+ *  an image already removed. */
 async function storeSignature(itemId: bigint, png: Buffer, signer: Signer): Promise<string> {
   const key = ReportKeys.signature(itemId);
   const stored = await putObject(key, png, "image/png");
-  void registerFileObject({
+  await registerFileObject({
     objectKey: key, fileName: `signature-${itemId}.png`, contentType: "image/png", sizeBytes: stored.size,
     checksum: stored.checksum, entityType: "item_report_signature", entityId: String(itemId), createdBy: signer.username,
   });

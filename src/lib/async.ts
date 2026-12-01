@@ -6,13 +6,17 @@
 export function concurrencyLimit(limit: number): <R>(task: () => Promise<R>) => Promise<R> {
   let running = 0;
   const waiting: Array<() => void> = [];
+  // A finished task hands its slot straight to the first waiter (`running` stays
+  // as it is), so a task arriving meanwhile can neither jump the queue nor make
+  // it `limit` + 1. Only with nobody waiting does the slot free.
   const release = () => {
-    running--;
-    waiting.shift()?.();
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
   };
   return async <R>(task: () => Promise<R>): Promise<R> => {
     if (running >= limit) await new Promise<void>((go) => waiting.push(go));
-    running++;
+    else running++;
     try {
       return await task();
     } finally {

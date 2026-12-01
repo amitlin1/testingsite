@@ -7,6 +7,7 @@ import { HttpError, errorResponse } from "@/lib/http/errors";
 import { loadSentTotals } from "@/app/lib/shipments/read";
 import { SHIPMENT_TX, readShipmentSends, recordShipmentSend, shipmentWorker } from "@/app/lib/shipments/save";
 import { deleteSignature, saveSignature } from "@/app/lib/shipments/signatures";
+import { decodeImageDataUrl } from "@/lib/data-url";
 
 /** GET ?shipment_id — how many boxes of each type and makat the shipment already sent. */
 export async function GET(request: NextRequest) {
@@ -47,6 +48,11 @@ export const POST = withAuth(async (request: NextRequest, { session }: WithAuthC
     const alreadySent = found.find((s) => s.is_sent);
     if (alreadySent) return NextResponse.json({ error: `המשלוח ${alreadySent.shipment_code} כבר נשלח` }, { status: 409 });
     if (!signature_base64) return NextResponse.json({ error: "חסרה חתימה" }, { status: 400 });
+    // An unreadable signature is the request's fault, not storage's: say so, instead of the
+    // "try again in a moment" below that no retry would ever satisfy.
+    if (!decodeImageDataUrl(signature_base64, Number.POSITIVE_INFINITY)) {
+      return NextResponse.json({ error: "החתימה לא תקינה. נקה את החתימה וחתום שוב.", code: "SIGNATURE_INVALID" }, { status: 400 });
+    }
 
     // The signature is stored before the transaction (not inside it, where
     // its upload held the transaction open) — a copy in each shipment's own
@@ -56,8 +62,8 @@ export const POST = withAuth(async (request: NextRequest, { session }: WithAuthC
     try {
       for (const { shipmentId } of sends) {
         const saved = await saveSignature(signature_base64, "send", shipmentId);
-        // A send is recorded only with its signature: an unreadable one, or storage that is down,
-        // refuses the whole send (the copies already stored are removed below).
+        // A send is recorded only with its signature: storage that is down refuses the whole send
+        // (the copies already stored are removed below). An unreadable one was refused above.
         if (!saved) throw new HttpError(503, "החתימה לא נשמרה, ולכן גם השליחה לא נשמרה. נסה שוב בעוד רגע.", { code: "SIGNATURE_NOT_SAVED" });
         signatures.set(shipmentId, saved);
       }

@@ -2,6 +2,7 @@
 import * as React from "react";
 import { deleteItemFile, uploadItemFiles } from "@/lib/api/direct-upload";
 import { concurrencyLimit } from "@/lib/async";
+import { ItemKeys } from "@/lib/storage/keys";
 import type { DraftShot } from "@/app/lib/station-fields/evaluate";
 import type { PassFailValue } from "@/app/testing/fields/PassFail";
 
@@ -29,13 +30,19 @@ const shotQueue = concurrencyLimit(3);
  *  which only holds the key. */
 const landed = new Map<string, { targetId: string | number; workerId: number | null | undefined }>();
 
-/** Take a removed shot back from storage (deleteItemFile, a soft delete). A key this page did not
- *  upload (a preview's, or one already taken back) is left alone. */
+/** Take a removed shot back from storage (deleteItemFile, a soft delete). A shot this page did not
+ *  upload — one restored from before a reload — goes by the item its key names (items/{id}/…), as
+ *  useShotUpload.remove takes back such a shot by its target. A key that names no item (the
+ *  previews' "preview") is left alone. */
 export function takeBackShot(objectKey: string): void {
   const at = landed.get(objectKey);
-  if (!at) return;
-  landed.delete(objectKey);
-  void deleteItemFile(at.targetId, objectKey, at.workerId);
+  if (at) {
+    landed.delete(objectKey);
+    void deleteItemFile(at.targetId, objectKey, at.workerId);
+    return;
+  }
+  const itemId = ItemKeys.itemIdOf(objectKey);
+  if (itemId) void deleteItemFile(itemId, objectKey);
 }
 
 /**

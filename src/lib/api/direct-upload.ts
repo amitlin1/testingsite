@@ -178,6 +178,10 @@ export async function listItemFiles(
  * file, so the valid files still go and only the bad one comes back with its
  * reason. Any other refusal (no item, no session, server down) throws, as before.
  */
+/** A presign refused for what the files are (400: too big, a bad name) — not for the item or the session. */
+const refusedForTheFiles = (e: unknown): boolean =>
+  e instanceof DirectUploadError && e.stage === "presign" && e.status === 400;
+
 async function presignEach(
   files: File[],
   presign: (batch: File[]) => Promise<PresignResponse>,
@@ -189,13 +193,17 @@ async function presignEach(
       const answer = await presign(batch);
       batch.forEach((_, i) => out.push(answer.uploads[i] ?? "לא התקבל אישור העלאה"));
     } catch (e) {
-      const refusedAsBatch = e instanceof DirectUploadError && e.stage === "presign" && e.status === 400 && batch.length > 1;
-      if (!refusedAsBatch) throw e;
+      if (!refusedForTheFiles(e)) throw e;
+      // A batch of one: the refusal is that file's own reason — the other batches still go.
+      if (batch.length === 1) {
+        out.push((e as DirectUploadError).message);
+        continue;
+      }
       const one = await mapWithConcurrency(batch, DEFAULT_CONCURRENCY, async (file): Promise<UploadTicket | string> => {
         try {
           return (await presign([file])).uploads[0] ?? "לא התקבל אישור העלאה";
         } catch (err) {
-          if (err instanceof DirectUploadError && err.stage === "presign" && err.status === 400) return err.message;
+          if (refusedForTheFiles(err)) return (err as DirectUploadError).message;
           throw err;
         }
       });
@@ -301,26 +309,22 @@ export async function deleteItemFile(
 
 /**
  * Upload one file into a file-manager folder ('' = root). A name already in the
- * folder is not overwritten: the app saves the file under the next free copy
- * name ("image (1).jpg"), and that name is returned. `reserved` holds the names
- * the same selection was already given — `fileManagerNamer` keeps it. Throws on
- * any failure.
+ * folder, or held by an upload still on its way, is not overwritten: the app
+ * saves the file under the next free copy name ("image (1).jpg"), and that name
+ * is returned. Throws on any failure.
  */
 export async function uploadFileManagerFile(
   folderPath: string,
   file: File,
   onProgress?: ProgressFn,
-  namer: FileManagerNamer = fileManagerNamer(),
 ): Promise<string> {
-  const ticket = await namer.next(async (reserved) => {
-    const presign = await postJson<PresignResponse>(
-      "/api/files/upload/presign",
-      { files: describeFiles([file]), path: folderPath, reserved },
-      "presign",
-      "שגיאה בהכנת ההעלאה",
-    );
-    return presign.uploads[0];
-  });
+  const presign = await postJson<PresignResponse>(
+    "/api/files/upload/presign",
+    { files: describeFiles([file]), path: folderPath },
+    "presign",
+    "שגיאה בהכנת ההעלאה",
+  );
+  const ticket = presign.uploads[0];
   if (!ticket) throw new DirectUploadError("לא התקבל אישור העלאה", "presign");
   await storeAndConfirm(
     ticket,
@@ -329,28 +333,6 @@ export async function uploadFileManagerFile(
     onProgress,
   );
   return ticket.fileName;
-}
-
-/** Names one file-manager selection: presigns run one after another, each told the
- *  names the selection already got, while the uploads themselves still overlap. */
-export interface FileManagerNamer {
-  next(presign: (reserved: string[]) => Promise<UploadTicket | undefined>): Promise<UploadTicket | undefined>;
-}
-
-export function fileManagerNamer(): FileManagerNamer {
-  const given: string[] = [];
-  let queue: Promise<unknown> = Promise.resolve();
-  return {
-    next(presign) {
-      const run = queue.then(async () => {
-        const ticket = await presign([...given]);
-        if (ticket) given.push(ticket.fileName);
-        return ticket;
-      });
-      queue = run.catch(() => undefined);
-      return run;
-    },
-  };
 }
 
 export interface ReferenceImageInput {

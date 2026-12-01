@@ -5,6 +5,7 @@ import { parseDbId, readJsonObject } from "@/lib/http/request";
 import { IN_USE_TEXT, assertNameFree, prismaRefusal, requiredText } from "@/app/lib/lookups";
 import { parseDefaultRoute } from "@/app/lib/packages/template-wire";
 import { itemTypeName } from "../name";
+import { assertCanEditPackageType } from "../packagePerm";
 import { withPerm } from "@/lib/auth/withAuth";
 import { ACCESS } from "@/lib/auth/roles";
 
@@ -21,6 +22,10 @@ export const PUT = withPerm([ACCESS.itemTypesSettings, ACCESS.packagesSettings],
     const desc = requiredText(body.item_type_desc);
     if (!desc) throw new HttpError(400, "Description is required");
     if (id === null) throw new HttpError(404, NOT_FOUND);
+    // A package type — or a plain one being made into one — is packagesSettings' to change.
+    const target = await prisma.item_types.findUnique({ where: { item_type_id: id }, select: { is_package: true } });
+    if (!target) throw new HttpError(404, NOT_FOUND);
+    if (target.is_package || body.is_package === true) await assertCanEditPackageType();
     await assertNameFree(itemTypeName(desc), id);
 
     // is_package is optional in the body (an old client sends only the name).
@@ -80,6 +85,9 @@ export const DELETE = withPerm([ACCESS.itemTypesSettings, ACCESS.packagesSetting
   try {
     const itemTypeId = parseDbId(id);
     if (itemTypeId === null) throw new HttpError(404, NOT_FOUND);
+    const target = await prisma.item_types.findUnique({ where: { item_type_id: itemTypeId }, select: { is_package: true } });
+    if (!target) throw new HttpError(404, NOT_FOUND);
+    if (target.is_package) await assertCanEditPackageType();
     await prisma.item_types.delete({ where: { item_type_id: itemTypeId } });
     return NextResponse.json({ success: true, id });
   } catch (error) {

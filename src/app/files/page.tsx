@@ -44,7 +44,7 @@ import { FileManagerKeys } from "@/lib/storage/keys";
 import type { FileItem } from "@/lib/storage/contract";
 import { ApiError, getArray, sendJson } from "@/lib/api/client";
 import { mapWithConcurrency } from "@/lib/async";
-import { fileManagerNamer, uploadFileManagerFile } from "@/lib/api/direct-upload";
+import { uploadFileManagerFile } from "@/lib/api/direct-upload";
 import { failureText } from "@/app/components/failureText";
 import "./files.css";
 
@@ -167,15 +167,14 @@ export default function FilesPage() {
       // real transfer. A few at a time so a big drop does not open dozens of
       // connections at once. presign/confirm go through apiFetch, so an expired
       // session is refreshed like everywhere else.
-      // One namer for the selection: a name already in the folder, or already
-      // given to another file of this selection, is saved as "name (1).ext".
-      const namer = fileManagerNamer();
+      // A name already taken in the folder (or by an upload still on its way)
+      // is saved as "name (1).ext"; the app picks it and says so.
       void mapWithConcurrency(selectedFiles, 3, async (file, index) => {
         patch(index, { status: "uploading" });
         try {
           const savedAs = await uploadFileManagerFile(currentPath, file, (loaded, total) =>
             patch(index, { progress: total > 0 ? Math.round((loaded / total) * 100) : 0 }),
-          namer);
+          );
           patch(index, { progress: 100, status: "done", savedAs: savedAs !== file.name ? savedAs : undefined });
         } catch (e) {
           patch(index, {

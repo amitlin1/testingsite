@@ -24,7 +24,7 @@ export const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024;
  * tail of a big batch on a slow Wi-Fi link. Same 1h the OnlyOffice download
  * token uses.
  */
-const PRESIGN_EXPIRY_SECONDS = 60 * 60;
+export const PRESIGN_EXPIRY_SECONDS = 60 * 60;
 
 export const newUploadId = (): string => randomUUID();
 

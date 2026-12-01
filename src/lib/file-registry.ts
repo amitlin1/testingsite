@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { errorCode } from "@/lib/errors";
 import { BUCKET } from './storage';
 
 /**
@@ -145,6 +146,50 @@ export async function registerPendingFileObject(input: RegisterInput): Promise<v
   } catch (err) {
     console.warn('[file-registry] pending register failed for', input.objectKey, (err as Error).message);
   }
+}
+
+/**
+ * Claim a key for an upload about to happen: a `pending` row, as
+ * registerPendingFileObject writes, that the confirm flips to active. Unlike the
+ * helpers above it is NOT best-effort — the answer is the point: true when this
+ * call holds the key, false when someone else does. Atomic, since object_key is
+ * unique: of two uploads asking for one name at once, exactly one gets it.
+ *
+ * A key is free when it has no row, when its row is `deleted`, or when its row
+ * is `pending` from before `staleBefore` (that ticket expired, unconfirmed).
+ * The caller still checks MinIO itself: an object may live there with no row.
+ */
+export async function claimPendingKey(input: RegisterInput, staleBefore: Date): Promise<boolean> {
+  const row = {
+    bucket: input.bucket ?? BUCKET,
+    file_name: input.fileName,
+    content_type: input.contentType ?? null,
+    size_bytes: BigInt(input.sizeBytes ?? 0),
+    checksum_sha256: null,
+    entity_type: input.entityType ?? null,
+    entity_id: normalizeEntityId(input.entityId),
+    metadata: (input.metadata ?? undefined) as never,
+    created_by: input.createdBy ?? null,
+    updated_by: input.updatedBy ?? input.createdBy ?? null,
+    status: 'pending',
+  };
+  try {
+    await prisma.file_objects.create({ data: { ...row, object_key: input.objectKey } });
+    return true;
+  } catch (err) {
+    if (errorCode(err) !== 'P2002') throw err;
+  }
+  // The key has a row: take it over only if it is deleted or a stale pending one. The
+  // WHERE is checked again under the row lock, so a racing claim that already took
+  // it over (fresh pending now) makes this one match nothing.
+  const taken = await prisma.file_objects.updateMany({
+    where: {
+      object_key: input.objectKey,
+      OR: [{ status: 'deleted' }, { status: 'pending', created_at: { lt: staleBefore } }],
+    },
+    data: { ...row, created_at: new Date(), deleted_at: null },
+  });
+  return taken.count === 1;
 }
 
 /** Soft-delete a single object's registry row. */
