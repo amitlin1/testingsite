@@ -90,7 +90,7 @@ function TestingPageView() {
   const [startError, setStartError] = React.useState<string | null>(null);
 
   const win = useTestWindow({ station, stationType, actor, canStepBack, onRefresh: queue.refresh, onStartError: setStartError });
-  const stepBack = useStepBack({ actor, onRefresh: queue.refresh, onError: setStartError, onClosingStopped: win.closingStopped });
+  const stepBack = useStepBack({ actor, onRefresh: queue.refresh, onClosingStopped: win.closingStopped });
   const askOf = (req: StepBackRequest | null) => (req ? () => stepBack.ask(req) : null);
   // "החזר" on a box item: from the closing queue card, and from inside the closing wizard.
   const boxQueueStepBack = (box: QueueRow) => (it: PackageItemView) => askOf(boxItemStepBack(it, canStepBack, { box }));

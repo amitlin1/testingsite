@@ -37,6 +37,8 @@ const DETAIL_HREF = "/dashboard/tests";
 interface Loaded {
   url: string;
   data: SummaryWire | null;
+  /** The window `data` belongs to: after a failed load it can be the one before. */
+  dataUrl: string | null;
   error: string | null;
   /** The window the server actually served (the 13-month cap can move its start). */
   served: CivilRange | null;
@@ -51,7 +53,7 @@ function useSummary(url: string | null) {
     if (!url) return;
     let live = true;
     const failed = (error: string) =>
-      setLoaded((prev) => ({ url, data: prev?.data ?? null, error, served: null, capped: false }));
+      setLoaded((prev) => ({ url, data: prev?.data ?? null, dataUrl: prev?.dataUrl ?? null, error, served: null, capped: false }));
     apiFetch(url, { cache: "no-store" })
       .then(async (res) => {
         const body = (await res.json().catch(() => null)) as (SummaryWire & { error?: string }) | null;
@@ -65,6 +67,7 @@ function useSummary(url: string | null) {
         setLoaded({
           url,
           data: body,
+          dataUrl: url,
           error: null,
           served: from && to ? { from, to } : null,
           capped: res.headers.get(METRICS_HEADER.capped) === "true",
@@ -91,7 +94,8 @@ function useSummary(url: string | null) {
     };
   }, []);
 
-  return loaded;
+  const retry = React.useCallback(() => setTick((t) => t + 1), []);
+  return { loaded, retry };
 }
 
 export default function SummaryScreen() {
@@ -104,9 +108,11 @@ export default function SummaryScreen() {
   const range = today ? presetRange(preset, today, custom) : null;
   const url = range ? `/api/dashboard/summary?startDate=${range.from}&endDate=${range.to}` : null;
 
-  const loaded = useSummary(url);
+  const { loaded, retry } = useSummary(url);
   const data = loaded?.data ?? null;
   const stale = !loaded || loaded.url !== url;
+  // The figures on screen are another window's: this one failed to load.
+  const outdated = !!data && !stale && loaded?.dataUrl !== url;
   const p = data?.period;
   const n = data?.now;
 
@@ -169,12 +175,14 @@ export default function SummaryScreen() {
                 {loaded?.error && (
                   <p className="sum-fine sum-alert" role="alert">
                     {loaded.error}
+                    {outdated && " · המספרים המעומעמים הם של התקופה הקודמת, לא של זו."}{" "}
+                    <button type="button" className="sum-retry" onClick={retry}>נסה שוב</button>
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="sum-row sum-row--period" aria-busy={stale} style={{ opacity: stale && data ? 0.55 : 1, transition: "opacity .2s" }}>
+            <div className="sum-row sum-row--period" aria-busy={stale} style={{ opacity: (stale || outdated) && data ? 0.55 : 1, transition: "opacity .2s" }}>
               <Card size="count" icon={Truck} title="משלוחים">
                 <Metric value={<Count value={p?.shipmentsIn} />} label="נכנסו" />
                 <Metric value={<Count value={p?.shipmentsOut} />} label="יצאו" />

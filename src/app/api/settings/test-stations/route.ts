@@ -5,6 +5,8 @@ import { readJsonObject } from "@/lib/http/request";
 import { getStationLiveCounters } from "@/app/lib/metrics/read/station-counters";
 import { insertLookupRow, listJson, listStations } from "@/app/lib/lookups";
 import { stationName } from "./name";
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = "nodejs";
 
@@ -29,7 +31,7 @@ export async function GET(req: Request) {
   }, "Error fetching test stations:", { emptyOnError: true });
 }
 
-export async function POST(req: Request) {
+export const POST = withPerm(ACCESS.testStationsSettings, async function POST(req: Request) {
   try {
     const { test_station_type_id, test_station_desc, status, is_research } = await readJsonObject(req);
     if (!test_station_type_id || !test_station_desc) throw new HttpError(400, "Type and Description are required");
@@ -59,4 +61,4 @@ export async function POST(req: Request) {
   } catch (error) {
     return errorResponse(error, "Failed to create test station");
   }
-}
+});

@@ -4,6 +4,8 @@ import { errorResponse } from "@/lib/http/errors";
 import { parseDbId, readJsonObject } from '@/lib/http/request';
 import { serializeReferenceItem, referenceItemWithMembersInclude } from '@/app/lib/reference-items/server';
 import { saveReferenceItem } from '@/app/lib/reference-items/save';
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = 'nodejs';
 
@@ -35,7 +37,7 @@ export async function GET(request: Request) {
 
 // POST /api/settings/reference-items  (JSON) — the body is described in
 // app/lib/reference-items/save.ts.
-export async function POST(request: Request) {
+export const POST = withPerm(ACCESS.referenceItemsSettings, async function POST(request: Request) {
   try {
     const body = await readJsonObject(request, 'גוף הבקשה אינו JSON תקין');
 
@@ -49,4 +51,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return errorResponse(error, 'שגיאה ביצירת פריט ייחוס');
   }
-}
+});

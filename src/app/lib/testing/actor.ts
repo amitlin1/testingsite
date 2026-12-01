@@ -1,5 +1,8 @@
 import { randomUUID } from "crypto";
+import type { Session } from "next-auth";
 import { HttpError } from "@/lib/http/errors";
+import { identityOf } from "@/lib/auth/identity";
+import { ACCESS, can } from "@/lib/auth/roles";
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,4 +51,18 @@ export function parseActor(body: Record<string, unknown>, route: ActorRoute): Ac
     throw new HttpError(400, `${fields.actionId} must be a UUID`);
   }
   return { ...worker, actionId: action, fromClient: true };
+}
+
+/**
+ * The worker a testing write is recorded under — the server side of the testing screen's worker
+ * lock (components/useWorkerLock.ts): who holds ACCESS.actAsOtherWorker keeps the worker the body
+ * names; a login with an employee number is always that worker, whatever the body sent; a login
+ * with none picks by hand on the screen, so the body's worker stands. The action id is the body's
+ * either way. Pure: the routes pass the session.
+ */
+export function workerOfSession(session: Session, actor: Actor): Actor {
+  if (can(session.roles, ACCESS.actAsOtherWorker)) return actor;
+  const { workerId, displayName } = identityOf(session);
+  if (workerId == null) return actor;
+  return { ...actor, workerId, workerName: displayName || actor.workerName };
 }

@@ -186,10 +186,17 @@ async function retype(
  *   - after an item leaves a box, the box's closing gate is re-evaluated.
  */
 export async function deleteItem(itemId: bigint, opts: { cascade: boolean }): Promise<{ deletedConnectedCount: number }> {
-  return orNotFound(async () => {
-    const ctx = await loadPackageContext(prisma, itemId);
+  return orNotFound(() => prisma.$transaction(async (tx) => {
+    // The box is locked first — the item's box, or the item itself when it is one, as adding an
+    // item to a box locks it (create-package.ts) — and the rules below are read under that lock.
+    // Two items of a two-item box deleted at the same moment then run one after the other: the
+    // second counts one item left and is refused, so the box is never left empty.
+    const ctx = await loadPackageContext(tx, itemId);
+    const boxId = ctx?.packageId ?? itemId;
+    await tx.$queryRaw`SELECT item_id FROM items WHERE item_id = ${boxId} FOR UPDATE`;
+
     if (ctx?.packageId != null) {
-      const siblings = await prisma.items.count({ where: { package_id: ctx.packageId } });
+      const siblings = await tx.items.count({ where: { package_id: ctx.packageId } });
       if (siblings <= 1) {
         throw new HttpError(409, "זה הפריט האחרון במארז — יש למחוק את המארז במקום", {
           code: "LAST_PACKAGE_ITEM",
@@ -198,7 +205,7 @@ export async function deleteItem(itemId: bigint, opts: { cascade: boolean }): Pr
       }
     }
 
-    const children = await prisma.items.findMany({
+    const children = await tx.items.findMany({
       where: { package_id: itemId },
       select: { item_id: true, serial_no: true, model: true },
     });
@@ -209,11 +216,9 @@ export async function deleteItem(itemId: bigint, opts: { cascade: boolean }): Pr
       });
     }
 
-    await prisma.$transaction(async (tx) => {
-      await deleteItemRows(tx, itemId, children.map((c) => c.item_id));
-      // One item fewer to wait for: the box may be ready for closing now.
-      if (ctx?.packageId != null) await recheckPackageReadiness(tx, ctx.packageId, {});
-    });
+    await deleteItemRows(tx, itemId, children.map((c) => c.item_id));
+    // One item fewer to wait for: the box may be ready for closing now.
+    if (ctx?.packageId != null) await recheckPackageReadiness(tx, ctx.packageId, {});
     return { deletedConnectedCount: children.length };
-  });
+  }));
 }

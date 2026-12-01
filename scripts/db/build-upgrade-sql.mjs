@@ -24,7 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const repo = path.join(import.meta.dirname, "..");
+const repo = path.join(import.meta.dirname, "..", "..");
 const out = path.join(repo, "release", "db-scripts", "UPGRADE_ALL_IN_ONE.sql");
 
 const SRC = {

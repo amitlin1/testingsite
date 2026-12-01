@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { actingWorkerId } from '@/lib/auth/acting-worker';
 import { prisma } from "@/lib/db";
 import {
   getObjectStream,
@@ -134,7 +135,7 @@ export async function PUT(
       entityType: 'item_attachment',
       entityId: id,
       metadata: { editedInline: true },
-      updatedBy: body.worker_id ? String(body.worker_id) : null,
+      updatedBy: await actingWorkerId(body.worker_id ? String(body.worker_id) : null),
     });
 
     return NextResponse.json({ ok: true, size: stored.size });

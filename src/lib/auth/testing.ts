@@ -14,6 +14,15 @@ export function stubSession(current: () => unknown): void {
   const stub = new CjsModule(authPath);
   stub.filename = authPath;
   stub.loaded = true;
-  stub.exports = { auth: async () => current(), handlers: {}, signIn: () => {}, signOut: () => {} };
+  stub.exports = { auth: async () => current(), handlers: {}, signIn: () => {}, signOut: () => {}, [STUB]: true };
   req.cache[authPath] = stub;
+}
+
+const STUB = Symbol.for("testingsite.auth-stub");
+
+/** Has a suite already stubbed src/auth.ts (stubSession)? */
+export function isSessionStubbed(): boolean {
+  const req = createRequire(path.resolve(process.cwd(), "package.json"));
+  const entry = req.cache[req.resolve("./src/auth.ts")];
+  return !!(entry?.exports as Record<symbol, unknown> | undefined)?.[STUB];
 }

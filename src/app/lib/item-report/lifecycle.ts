@@ -402,6 +402,15 @@ async function storeSignature(itemId: bigint, png: Buffer, signer: Signer): Prom
   return key;
 }
 
+/** A stored signature whose write was refused or failed: removed again, so no image stays behind
+ *  that nothing points at. Best-effort — the refusal is what the caller answers. */
+async function dropSignature(key: string, itemId: bigint): Promise<void> {
+  await removeObject(key).catch((e) =>
+    console.error(`[item-report] the refused signature ${key} of item ${itemId} could not be removed`, e),
+  );
+  void markFileObjectDeleted(key);
+}
+
 /** Give a signature of `kind` on a finished item's report, once per finish; freeze the report when
  *  that makes it final. → the frozen copy's version, 0 when it is not frozen (yet). */
 async function sign(kind: SignKind, itemId: bigint, png: Buffer, signer: Signer): Promise<{ version: number }> {
@@ -421,8 +430,29 @@ async function sign(kind: SignKind, itemId: bigint, png: Buffer, signer: Signer)
   if (status.version > 0 && !closingAfterExternal) throw refuse(409, "ALREADY_FINAL", "The report is already final");
 
   const key = await storeSignature(itemId, png, signer);
-  const columns = k.columns(key, signer, src.item.finished_at);
-  const next = await prisma.item_reports.upsert({ where: { item_id: itemId }, create: { item_id: itemId, ...columns }, update: columns });
+  const finishedAt = src.item.finished_at;
+  // One signature of a kind per finish, as approveExternal does it: the item's route row is the
+  // lock, and what was checked above is checked again under it against the row as it is now. Two
+  // signatures given at once (two managers, or a closing signature sent with a result while a
+  // manager signs) run one after the other: the second sees the first and is refused. The freeze
+  // runs after the commit, as before: a failed render never takes the signature with it (the first
+  // download builds the final copy then).
+  const next = await prisma.$transaction(async (tx) => {
+    const [route] = await tx.$queryRaw<{ finished_at: Date | null }[]>`
+      SELECT finished_at FROM item_routes WHERE item_id = ${itemId} FOR UPDATE`;
+    if (!sameInstant(route?.finished_at, finishedAt)) throw refuse(409, "NOT_FINISHED", "The item's route changed meanwhile");
+    const current = await tx.item_reports.findUnique({ where: { item_id: itemId } });
+    const now = stateOf(src, current);
+    if (k.signedBy(now)) throw refuse(409, "ALREADY_SIGNED", k.alreadySigned);
+    if (now.version > 0 && !(kind === "closing" && closingMissingAfterExternal(now))) {
+      throw refuse(409, "ALREADY_FINAL", "The report is already final");
+    }
+    const columns = k.columns(key, signer, finishedAt);
+    return tx.item_reports.upsert({ where: { item_id: itemId }, create: { item_id: itemId, ...columns }, update: columns });
+  }).catch(async (e) => {
+    await dropSignature(key, itemId);
+    throw e;
+  });
   // The closing signature locks nothing while a final one is still to come.
   if (stateOf(src, next).state !== "final") return { version: 0 };
   const { version } = await freeze(src, next);
@@ -519,6 +549,9 @@ export async function approveExternal(
       external_signed_finished_at: finishedAt,
     };
     await tx.item_reports.upsert({ where: { item_id: itemId }, create: { item_id: itemId, ...columns }, update: columns });
+  }).catch(async (e) => {
+    await dropSignature(key, itemId);
+    throw e;
   });
 
   // Frozen from the results as they are now (passed), with the approval on it.

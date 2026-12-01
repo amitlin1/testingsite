@@ -42,11 +42,16 @@ import { FileIcon } from "@/app/components/files/FileIcon";
 import { fileDownloadUrl, formatFileSize } from "@/lib/file-types";
 import { FileManagerKeys } from "@/lib/storage/keys";
 import type { FileItem } from "@/lib/storage/contract";
-import { getArray, sendJson } from "@/lib/api/client";
+import { ApiError, getArray, sendJson } from "@/lib/api/client";
 import { mapWithConcurrency } from "@/lib/async";
 import { uploadFileManagerFile } from "@/lib/api/direct-upload";
 import { failureText } from "@/app/components/failureText";
 import "./files.css";
+
+/** A protected folder's refusal (the app's own folders, 403 APP_MANAGED_FOLDER) says why in
+ *  the server's words; any other failure keeps the action's own text. */
+const refusalText = (e: unknown, fallback: string): string =>
+  e instanceof ApiError && e.body.code === "APP_MANAGED_FOLDER" ? e.message : fallback;
 
 /** Date and time as the browser's locale and time zone print them. */
 function formatDate(iso: string): string {
@@ -235,8 +240,8 @@ export default function FilesPage() {
       await sendJson("/api/files", "DELETE", { paths: [deleteTarget.fullPath] });
       toast.show("הפריט נמחק בהצלחה", "success");
       fetchFiles();
-    } catch {
-      toast.show("שגיאה במחיקת הפריט", "error");
+    } catch (e) {
+      toast.show(refusalText(e, "שגיאה במחיקת הפריט"), "error");
     } finally {
       setActionLoading(false);
       setDeleteOpen(false);
@@ -253,8 +258,8 @@ export default function FilesPage() {
       await sendJson("/api/files", "PATCH", { oldPath: fullPath, newPath });
       toast.show("שם הפריט שונה בהצלחה", "success");
       fetchFiles();
-    } catch {
-      toast.show("שגיאה בשינוי שם", "error");
+    } catch (e) {
+      toast.show(refusalText(e, "שגיאה בשינוי שם"), "error");
     } finally {
       setActionLoading(false);
       setRenameOpen(false);
@@ -270,8 +275,8 @@ export default function FilesPage() {
       await sendJson("/api/files/folder", "POST", { path: currentPath + newFolderName.trim() + "/" });
       toast.show("התיקייה נוצרה בהצלחה", "success");
       fetchFiles();
-    } catch {
-      toast.show("שגיאה ביצירת תיקייה", "error");
+    } catch (e) {
+      toast.show(refusalText(e, "שגיאה ביצירת תיקייה"), "error");
     } finally {
       setActionLoading(false);
       setNewFolderOpen(false);

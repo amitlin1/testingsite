@@ -3,6 +3,7 @@ import { ledgerWrite } from "@/app/lib/metrics/ledger/schema-gate";
 import { freezeReportIfFinal, signReportWithResult } from "@/app/lib/item-report/lifecycle";
 import { actorOf, decodePngSignature } from "@/app/lib/item-report/http";
 import type { ResultAnswer } from "@/app/lib/testing/contract";
+import { sessionWorker } from "@/app/lib/testing/session-actor";
 import { resultInputOf, submitResult, whereItemIsNow, type ResultRequest } from "@/app/lib/testing/submit-result";
 import { ACCESS, can } from "@/lib/auth/roles";
 import { isLiveSession } from "@/lib/auth/session";
@@ -33,7 +34,9 @@ async function closingSigningOf(signature: unknown) {
 export function POST(req: Request) {
   return ledgerWrite("Failed to save test result", async () => {
     const body = (await readJsonObject(req)) as ResultRequest;
-    const input = await resultInputOf(body);
+    const parsed = await resultInputOf(body);
+    // The worker is the body's only for who may act as another worker (session-actor.ts).
+    const input = { ...parsed, actor: await sessionWorker(parsed.actor) };
     const signing = await closingSigningOf(body.ReportSignature);
 
     /** The report signed with this result, after it committed; never fails the submit. */

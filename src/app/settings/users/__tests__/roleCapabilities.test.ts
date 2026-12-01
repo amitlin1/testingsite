@@ -70,3 +70,16 @@ test("the permissions dialog: one switch per permission, the testing screen and 
   // "מארזים ופריטים" is open to every signed-in user: no switch.
   assert.ok(!PERMISSION_SWITCHES.some((s) => s.labels.includes(labelOf("/packages"))));
 });
+
+test("every permission the code checks has its line in the panel, and so its switch", () => {
+  const switched = new Set(PERMISSION_SWITCHES.map((s) => s.perm.key));
+  for (const key of ["createPackage", "deleteTakenInShipment", "healthJobs", "otherSettings"] as const) {
+    assert.ok(switched.has(key), key);
+  }
+  // still the manager's only, by default
+  const tester = okLabels("tester");
+  const storekeeper = okLabels("storekeeper");
+  for (const key of ["createPackage", "deleteTakenInShipment", "healthJobs", "otherSettings"] as const) {
+    assert.ok(!tester.has(ACCESS[key].label) && !storekeeper.has(ACCESS[key].label), key);
+  }
+});

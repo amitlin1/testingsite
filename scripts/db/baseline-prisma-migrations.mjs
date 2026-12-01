@@ -24,7 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
 
-const migrationsDir = path.join(import.meta.dirname, "..", "prisma", "migrations");
+const migrationsDir = path.join(import.meta.dirname, "..", "..", "prisma", "migrations");
 
 if (!fs.existsSync(migrationsDir)) {
   console.error(`✗ Cannot find ${migrationsDir}`);

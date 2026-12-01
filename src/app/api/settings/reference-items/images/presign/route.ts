@@ -9,6 +9,8 @@ import {
   checkStationTypeIds,
 } from '@/app/lib/reference-items/server';
 import { MAX_IMAGE_SIZE } from '@/app/lib/reference-items/wire';
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = 'nodejs';
 
@@ -25,7 +27,7 @@ export const runtime = 'nodejs';
  * (POST/PUT /api/settings/reference-items[/id]), which verifies them.
  */
 
-export async function POST(request: Request) {
+export const POST = withPerm(ACCESS.referenceItemsSettings, async function POST(request: Request) {
   try {
     const body = await readJsonObject(request, 'גוף הבקשה אינו JSON תקין');
 
@@ -53,4 +55,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return errorResponse(error, 'שגיאה בהכנת העלאת התמונות');
   }
-}
+});

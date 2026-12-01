@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ledgerWrite } from "@/app/lib/metrics/ledger/schema-gate";
-import { parseActor } from "@/app/lib/testing/actor";
+import { parseActor, workerOfSession } from "@/app/lib/testing/actor";
 import { STEP_BACK_REASON_MAX, stepBack } from "@/app/lib/testing/step-back";
 import { withAuth } from "@/lib/auth/withAuth";
 import { ACCESS } from "@/lib/auth/roles";
@@ -16,7 +16,7 @@ export const runtime = "nodejs";
  * screen does not show them the button. The reason is required (400 without one) and is printed on
  * the item's report.
  */
-export const POST = withAuth((req) => ledgerWrite("שגיאה בהחזרת הפריט לעמדה הקודמת", async () => {
+export const POST = withAuth((req, { session }) => ledgerWrite("שגיאה בהחזרת הפריט לעמדה הקודמת", async () => {
   const body: Record<string, unknown> = await req.json().catch(() => ({}));
   const itemId = parseItemId(body?.itemId);
   const shownStep = Number(body?.currentRouteStep);
@@ -26,5 +26,5 @@ export const POST = withAuth((req) => ledgerWrite("שגיאה בהחזרת הפ�
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
   if (!reason) throw new HttpError(400, "חובה לכתוב למה מחזירים את הפריט.");
   if (reason.length > STEP_BACK_REASON_MAX) throw new HttpError(400, `הסיבה ארוכה מדי (עד ${STEP_BACK_REASON_MAX} תווים).`);
-  return NextResponse.json(await stepBack({ itemId, shownStep, reason, actor: parseActor(body, "stepBack") }));
+  return NextResponse.json(await stepBack({ itemId, shownStep, reason, actor: workerOfSession(session, parseActor(body, "stepBack")) }));
 }), { perm: ACCESS.stepBack });

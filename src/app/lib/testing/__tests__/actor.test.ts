@@ -37,3 +37,19 @@ test("worker fields of another type are dropped", () => {
   assert.equal(a.workerName, null);
   assert.equal(parseActor({ WorkerID: "42", WorkerName: "" }, "results").workerId, null);
 });
+
+test("a testing write is recorded under the signed-in worker unless they may act as another", async () => {
+  const { workerOfSession } = await import("../actor");
+  const sent = { workerId: 42, workerName: "אחר", actionId: ID, fromClient: true };
+  const as = (roles: string[], employeeNumber: string | null = "7") =>
+    ({ user: { name: "dana", preferredUsername: "dana", displayName: "דנה", employeeNumber }, roles, expires: "" }) as never;
+  // a tester: always themselves, whatever the body named; the action id stays the body's
+  assert.deepEqual(workerOfSession(as(["tester"]), sent), { workerId: 7, workerName: "דנה", actionId: ID, fromClient: true });
+  // no employee number: the screen lets them pick by hand (useWorkerLock), so the pick stands
+  assert.deepEqual(workerOfSession(as(["tester"], null), sent), sent);
+  // a manager (actAsOtherWorker in the bundle) keeps the picked worker
+  assert.deepEqual(workerOfSession(as(["manager"]), sent), sent);
+  // granted directly, or taken away from one manager
+  assert.deepEqual(workerOfSession(as(["perm-testing", "perm-act-as-other-worker"]), sent), sent);
+  assert.equal(workerOfSession(as(["manager", "no-act-as-other-worker"]), sent).workerId, 7);
+});

@@ -5,6 +5,8 @@ import { readJsonObject } from "@/lib/http/request";
 import { insertLookupRow, listJson, listStationTypes, parseStaleAfterMinutes, requiredText } from "@/app/lib/lookups";
 import { DEFAULT_STALE_AFTER_MINUTES } from "@/lib/item-status";
 import { stationTypeName } from "./name";
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = "nodejs";
 
@@ -18,7 +20,7 @@ export async function GET() {
   })), "Error fetching test station types:", { emptyOnError: true });
 }
 
-export async function POST(req: Request) {
+export const POST = withPerm(ACCESS.testStationsSettings, async function POST(req: Request) {
   try {
     const body = await readJsonObject(req);
     const packageLevel = Boolean(body.package_level);
@@ -44,4 +46,4 @@ export async function POST(req: Request) {
   } catch (error) {
     return errorResponse(error, "Failed to create test station type");
   }
-}
+});

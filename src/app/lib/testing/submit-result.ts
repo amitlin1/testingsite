@@ -144,6 +144,7 @@ type LockedRouteRow = {
   item_type_id: number;
   current_route_step: number;
   fields_version: number | null;
+  test_station_id: number | null;
 };
 
 /** One submit inside its transaction. */
@@ -187,7 +188,7 @@ async function submitInTx(tx: TransactionClient, r: ResultInput): Promise<Submit
   // item_type_id / current_route_step / fields_version: the station-fields check below resolves the
   // step from THIS locked row, never from the body.
   const [row] = await tx.$queryRaw<LockedRouteRow[]>`
-    SELECT route_number, current_status, item_type_id, current_route_step, fields_version
+    SELECT route_number, current_status, item_type_id, current_route_step, fields_version, test_station_id
     FROM item_routes
     WHERE item_id = ${r.itemId}
     FOR UPDATE
@@ -236,6 +237,14 @@ async function submitInTx(tx: TransactionClient, r: ResultInput): Promise<Submit
     SELECT test_station_type_id FROM test_stations WHERE test_station_id = ${r.stationId}
   `;
   const stationTypeId = stationType?.test_station_type_id ?? null;
+
+  // The normal advance moves only an item this station holds, before anything is written.
+  if (!inResearch && r.sendToResearch !== true) await assertAdvanceable(tx, r, row, stationTypeId);
+  // The research moves (a note, back to the route, finish) and the diversion to research: only from
+  // the station the item is in test / in research at — a stale window elsewhere frees nothing.
+  else if (row.test_station_id !== r.stationId && (inResearch || row.current_status === ItemStatus.InTest)) {
+    throw new HttpError(409, "הפריט בבדיקה בעמדה אחרת, ולכן התוצאה לא נשמרה. רענן את הרשימה.", { code: "IN_TEST_ELSEWHERE" });
+  }
 
   // Station fields (route-fields spec §3.4): checked and re-derived from the published config
   // before the first write, so a rejected submit leaves nothing behind, and a replay (above) is
@@ -297,6 +306,37 @@ async function submitInTx(tx: TransactionClient, r: ResultInput): Promise<Submit
   const packageGate = await recheckGate(s, pkgCtx, m.status);
 
   return { replay: false, researchId, logId, next, recommendedResearchStation, packageGate };
+}
+
+/**
+ * May a normal result (advance, or the route's end) move this row? Only an item in test at the
+ * submitting station, or a queued one submitted at a station of its current step's type — the
+ * intake wizard tests the items under their box while they are still queued (call site #15). An
+ * item sent to research, waiting for its box's items, finished, or in test at another station (a
+ * stale wizard) is refused with 409, so a late submit can never skip research or another station.
+ */
+async function assertAdvanceable(
+  tx: TransactionClient, r: ResultInput, row: LockedRouteRow, stationTypeId: number | null,
+): Promise<void> {
+  if (row.current_status === ItemStatus.InTest) {
+    if (row.test_station_id === r.stationId) return;
+    throw new HttpError(409, "הפריט בבדיקה בעמדה אחרת, ולכן התוצאה לא נשמרה. רענן את הרשימה.", { code: "IN_TEST_ELSEWHERE" });
+  }
+  if (row.current_status === ItemStatus.Queued) {
+    const [step] = await tx.$queryRaw<{ type_id: number | null }[]>`
+      SELECT route_steps[${row.current_route_step}] AS type_id
+        FROM testing_routes
+       WHERE item_type_id = ${row.item_type_id} AND route_number = ${row.route_number}
+    `;
+    if (step?.type_id != null && stationTypeId != null && Number(step.type_id) === stationTypeId) return;
+    throw new HttpError(409, "הפריט לא ממתין לעמדה מהסוג הזה, ולכן התוצאה לא נשמרה.", { code: "WRONG_STATION" });
+  }
+  const why: Record<number, string> = {
+    [ItemStatus.AwaitResearch]: "הפריט נשלח למחקר, ולכן התוצאה לא נשמרה. רענן את הרשימה.",
+    [ItemStatus.AwaitPackageItems]: "המארז ממתין לשאר הפריטים שלו, ולכן התוצאה לא נשמרה.",
+    [ItemStatus.Done]: "המסלול של הפריט כבר הסתיים, ולכן התוצאה לא נשמרה.",
+  };
+  throw new HttpError(409, why[row.current_status] ?? "הפריט לא בבדיקה, ולכן התוצאה לא נשמרה. רענן את הרשימה.", { code: "NOT_IN_TEST" });
 }
 
 function who(s: Submit) {
@@ -493,7 +533,7 @@ async function advance(s: Submit): Promise<Moved> {
   const u = await updateRoute(
     s,
     Prisma.sql`current_status = ${ItemStatus.Queued}, current_route_step = current_route_step + 1, queue_start_time = ${s.r.now}::timestamp`,
-    Prisma.sql`current_route_step = ${s.r.step}`,
+    Prisma.sql`current_route_step = ${s.r.step} AND current_status IN (${ItemStatus.InTest}, ${ItemStatus.Queued})`,
   );
   const eventId = await recordTransition(s.tx, {
     key: inSubmit(s),

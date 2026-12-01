@@ -5,6 +5,8 @@ import { parseDbId, readJsonObject } from "@/lib/http/request";
 import { IN_USE_TEXT, assertNameFree, prismaRefusal, requiredText } from "@/app/lib/lookups";
 import { parseDefaultRoute } from "@/app/lib/packages/template-wire";
 import { itemTypeName } from "../name";
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = "nodejs";
 
@@ -12,7 +14,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const NOT_FOUND = "Item type not found";
 
-export async function PUT(req: Request, { params }: Ctx) {
+export const PUT = withPerm([ACCESS.itemTypesSettings, ACCESS.packagesSettings], async function PUT(req: Request, { params }: Ctx) {
   try {
     const id = parseDbId((await params).id);
     const body = await readJsonObject(req);
@@ -71,9 +73,9 @@ export async function PUT(req: Request, { params }: Ctx) {
   } catch (error) {
     return prismaRefusal(error, { notFound: NOT_FOUND }, "Failed to update item type");
   }
-}
+});
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+export const DELETE = withPerm([ACCESS.itemTypesSettings, ACCESS.packagesSettings], async function DELETE(_req: Request, { params }: Ctx) {
   const { id } = await params;
   try {
     const itemTypeId = parseDbId(id);
@@ -86,4 +88,4 @@ export async function DELETE(_req: Request, { params }: Ctx) {
       inUse: IN_USE_TEXT,
     }, "Failed to delete item type");
   }
-}
+});

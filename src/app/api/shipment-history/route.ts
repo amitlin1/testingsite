@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { parseDbId } from "@/lib/http/request";
 import { withAuth, type WithAuthCtx } from "@/lib/auth/withAuth";
 import { ACCESS } from "@/lib/auth/roles";
-import { errorResponse } from "@/lib/http/errors";
+import { HttpError, errorResponse } from "@/lib/http/errors";
 import { loadSentTotals } from "@/app/lib/shipments/read";
 import { SHIPMENT_TX, readShipmentSends, recordShipmentSend, shipmentWorker } from "@/app/lib/shipments/save";
 import { deleteSignature, saveSignature } from "@/app/lib/shipments/signatures";
@@ -54,7 +54,13 @@ export const POST = withAuth(async (request: NextRequest, { session }: WithAuthC
     // not commit.
     const signatures = new Map<number, string | null>();
     try {
-      for (const { shipmentId } of sends) signatures.set(shipmentId, await saveSignature(signature_base64, "send", shipmentId));
+      for (const { shipmentId } of sends) {
+        const saved = await saveSignature(signature_base64, "send", shipmentId);
+        // A send is recorded only with its signature: an unreadable one, or storage that is down,
+        // refuses the whole send (the copies already stored are removed below).
+        if (!saved) throw new HttpError(503, "החתימה לא נשמרה, ולכן גם השליחה לא נשמרה. נסה שוב בעוד רגע.", { code: "SIGNATURE_NOT_SAVED" });
+        signatures.set(shipmentId, saved);
+      }
       await prisma.$transaction(async (tx) => {
         for (const send of sends) {
           await recordShipmentSend(tx, {

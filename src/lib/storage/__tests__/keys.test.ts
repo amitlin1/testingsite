@@ -65,3 +65,12 @@ test("reference-image keys land under the item, or under 'new' before it exists"
   assert.equal(ReferenceKeys.is("items/1/x.jpg"), false);
   assert.equal(ReferenceKeys.is("reference-items/../x.jpg"), false);
 });
+
+test("the file manager never touches the folders the app writes", () => {
+  for (const p of ["items", "items/", "items/12/abc_report.docx", "reports/", "reports/items/5/v1.pdf", "shipments/3/sig.png", "/reports/", "reports\\items\\5", "a/../reports/"]) {
+    assert.equal(FileManagerKeys.isAppManaged(p), true, p);
+  }
+  for (const p of ["", "my-folder/", "my-folder/items/x.pdf", "Reports/", "itemsX/", "report.pdf", "shipment-notes/"]) {
+    assert.equal(FileManagerKeys.isAppManaged(p), false, p);
+  }
+});

@@ -4,6 +4,9 @@ import { FileManagerKeys } from '@/lib/storage/keys';
 import { MAX_FILE_SIZE, MAX_FILE_SIZE_MB, issueTicket } from '@/lib/directUpload/server';
 import { readJsonObject } from '@/lib/http/request';
 import { errorResponse } from '@/lib/http/errors';
+import { assertManagerPath } from '@/lib/storage/file-manager';
+import { withPerm } from '@/lib/auth/withAuth';
+import { ACCESS } from '@/lib/auth/roles';
 
 export const runtime = 'nodejs';
 
@@ -18,7 +21,7 @@ export const runtime = 'nodejs';
  * the key may already be a live file; ../confirm registers on success.
  */
 
-export async function POST(request: Request) {
+export const POST = withPerm(ACCESS.files, async function POST(request: Request) {
   try {
     const body = await readJsonObject(request, 'גוף הבקשה אינו JSON תקין');
 
@@ -26,6 +29,7 @@ export async function POST(request: Request) {
     if (!folder.ok) {
       return NextResponse.json({ error: folder.error }, { status: 400 });
     }
+    assertManagerPath(folder.path);
     const parsed = parseUploadDescriptors(body.files, MAX_FILE_SIZE, MAX_FILE_SIZE_MB);
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -51,4 +55,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return errorResponse(error, 'שגיאה בהכנת ההעלאה');
   }
-}
+});

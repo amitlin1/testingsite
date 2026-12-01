@@ -2,6 +2,12 @@ import { copyObject, listFolder, listKeys, putFolderMarker, removeObject, remove
 import { FileManagerKeys, type FolderPathParse } from './keys';
 import { markFileObjectDeleted, markPrefixDeleted, renameFileObject } from '@/lib/file-registry';
 import type { FileItem } from './contract';
+import { HttpError } from '@/lib/http/errors';
+
+/** Refuses a path in a folder the app manages (FileManagerKeys.isAppManaged): 403. */
+export function assertManagerPath(path: string): void {
+  if (FileManagerKeys.isAppManaged(path)) throw new HttpError(403, FileManagerKeys.appManagedText, { code: 'APP_MANAGED_FOLDER' });
+}
 
 /**
  * The file manager (/files): the user's own folders and files, kept under
@@ -43,12 +49,15 @@ export async function createFolder(raw: string): Promise<FolderPathParse> {
   const folder = FileManagerKeys.normalizeFolder(raw);
   if (!folder.ok) return folder;
   if (folder.path === '') return { ok: false, error: 'נדרש נתיב תיקייה' };
+  assertManagerPath(folder.path);
   await putFolderMarker(folder.path);
   return folder;
 }
 
 /** Delete files, and folders ("a/b/") with everything under them; the registry rows go `deleted`. */
 export async function deleteEntries(paths: readonly string[]): Promise<void> {
+  // all or nothing: one refused path stops the whole request before anything is removed
+  for (const path of paths) assertManagerPath(path);
   for (const path of paths) {
     if (path.endsWith('/')) {
       await removePrefix(path);
@@ -62,7 +71,16 @@ export async function deleteEntries(paths: readonly string[]): Promise<void> {
 
 /** Rename or move a file, or a folder with everything under it (copy, then delete, per object). */
 export async function renameEntry(oldPath: string, newPath: string): Promise<void> {
+  assertManagerPath(oldPath);
+  assertManagerPath(newPath);
+  // A folder moves to a folder: without the slash, 'x/' → 'item' would join into 'items/…'.
+  if (oldPath.endsWith('/') !== newPath.endsWith('/')) throw new HttpError(400, 'נתיב יעד לא תקין');
   const keys = oldPath.endsWith('/') ? await listKeys(oldPath) : [oldPath];
+  // Every key it would write or remove, checked before the first copy: all or nothing.
+  for (const key of keys) {
+    assertManagerPath(key);
+    assertManagerPath(newPath + key.slice(oldPath.length));
+  }
   for (const key of keys) {
     const target = newPath + key.slice(oldPath.length);
     await copyObject(key, target);

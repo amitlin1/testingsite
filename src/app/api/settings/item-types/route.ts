@@ -5,6 +5,8 @@ import { readJsonObject } from "@/lib/http/request";
 import { insertLookupRow, listJson, requiredText } from "@/app/lib/lookups";
 import { parseDefaultRoute } from "@/app/lib/packages/template-wire";
 import { itemTypeName } from "./name";
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = "nodejs";
 
@@ -31,7 +33,9 @@ export async function GET() {
   }, "Failed to fetch item types");
 }
 
-export async function POST(req: Request) {
+// Also from the shipment forms: a missing item or package type is created on the spot there
+// (ItemTypePicker, NewPackageTypeDialog), so whoever takes shipments may create one.
+export const POST = withPerm([ACCESS.itemTypesSettings, ACCESS.packagesSettings, ACCESS.shipments], async function POST(req: Request) {
   try {
     const body = await readJsonObject(req);
     const desc = requiredText(body.item_type_desc);
@@ -56,4 +60,4 @@ export async function POST(req: Request) {
   } catch (error) {
     return errorResponse(error, "Failed to create item type");
   }
-}
+});

@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { prisma, type TransactionClient } from "@/lib/db";
 import { HttpError } from "@/lib/http/errors";
 import { ItemStatus, StationStatus, WAITING_STATUSES } from "@/lib/item-status";
@@ -31,7 +30,31 @@ async function stationOf(tx: TransactionClient, stationId: number) {
   };
 }
 
-/** A waiting item (a box: with its items) is in test at the station; the station is active. */
+/** Why a start matched no row: 404 for no such item, else 409 saying what it waits for. */
+async function refuseStart(
+  tx: TransactionClient, itemId: bigint, station: { isResearch: boolean },
+): Promise<never> {
+  const found = await tx.item_routes.findUnique({ where: { item_id: itemId }, select: { current_status: true } });
+  if (!found) throw new HttpError(404, "Item not found");
+  if (!(WAITING_STATUSES as readonly number[]).includes(found.current_status)) {
+    throw new HttpError(409, "הפריט כבר לא ממתין לבדיקה. רענן את הרשימה.", { code: "NOT_WAITING" });
+  }
+  throw new HttpError(
+    409,
+    station.isResearch
+      ? "הפריט לא ממתין למחקר, ולכן אי אפשר להתחיל אותו בעמדת מחקר."
+      : "הפריט לא ממתין לעמדה מהסוג הזה. התחל אותו בעמדה של השלב הנוכחי שלו.",
+    { code: "WRONG_STATION" },
+  );
+}
+
+/**
+ * A waiting item (a box: with its items) is in test at the station; the station is active.
+ * Only an item waiting for THIS station: a research station takes an item waiting for research,
+ * any other station a queued item whose current route step is the station's type — the queue rule
+ * (queue-rule.ts) — so a scan at the wrong station never moves an item between the research flow
+ * and its route. Anything else: 409, nothing written.
+ */
 export async function startTest({ itemId, stationId, actor }: StartRelease): Promise<StartedRow> {
   const now = new Date();
   const started = await prisma.$transaction(async (tx) => {
@@ -43,15 +66,20 @@ export async function startTest({ itemId, stationId, actor }: StartRelease): Pro
       test_station_id: number | null;
       current_route_step: number;
     }[]>`
-      UPDATE item_routes
+      UPDATE item_routes ir
       SET current_status = ${station.inTest},
           processing_start_time = ${now}::timestamp,
           test_station_id = ${stationId}
-      WHERE item_id = ${itemId}
-        AND current_status IN (${Prisma.join(WAITING_STATUSES)})
-      RETURNING item_id, current_status, processing_start_time, test_station_id, current_route_step
+      WHERE ir.item_id = ${itemId}
+        AND ir.current_status = ${station.waiting}
+        AND ir.finished_at IS NULL
+        AND (${station.isResearch}::boolean OR EXISTS (
+              SELECT 1 FROM testing_routes tr
+               WHERE tr.item_type_id = ir.item_type_id AND tr.route_number = ir.route_number
+                 AND tr.route_steps[ir.current_route_step] = ${station.typeId}))
+      RETURNING ir.item_id, ir.current_status, ir.processing_start_time, ir.test_station_id, ir.current_route_step
     `;
-    if (!row) throw new HttpError(404, "Item not found or not in waiting status");
+    if (!row) await refuseStart(tx, itemId, station);
 
     await tx.test_stations.update({
       where: { test_station_id: stationId },
@@ -92,7 +120,9 @@ export async function startTest({ itemId, stationId, actor }: StartRelease): Pro
 /**
  * A test started but abandoned before a result (the window closed or cancelled) goes back to
  * waiting; the station is free again. No-op if the item already moved on (a result submitted in
- * the same moment the client sent this): the WHERE only matches the in-test / in-research row.
+ * the same moment the client sent this): the WHERE only matches the in-test / in-research row,
+ * and only at the station asking — a stale window at another station frees neither the item nor
+ * its own station (the station that holds the item stays active).
  */
 export async function releaseTest({ itemId, stationId, actor }: StartRelease): Promise<void> {
   await prisma.$transaction(async (tx) => {
@@ -104,6 +134,7 @@ export async function releaseTest({ itemId, stationId, actor }: StartRelease): P
           queue_start_time = NOW()
       WHERE item_id = ${itemId}
         AND current_status = ${station.inTest}
+        AND test_station_id = ${stationId}
       RETURNING item_id, current_route_step
     `;
     if (released.length === 0) return;

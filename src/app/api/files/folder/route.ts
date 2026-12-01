@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { createFolder } from '@/lib/storage/file-manager';
 import { errorResponse } from '@/lib/http/errors';
+import { withPerm } from '@/lib/auth/withAuth';
+import { ACCESS } from '@/lib/auth/roles';
 
 export const runtime = 'nodejs';
 
 // POST /api/files/folder  body: { path: string }
-export async function POST(request: Request) {
+export const POST = withPerm(ACCESS.files, async function POST(request: Request) {
   try {
     const { path } = (await request.json()) as { path: string };
     if (!path || typeof path !== 'string') {
@@ -17,4 +19,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return errorResponse(error, 'שגיאה ביצירת תיקייה');
   }
-}
+});

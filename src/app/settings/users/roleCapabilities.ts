@@ -41,7 +41,11 @@ export const CAPABILITY_GROUPS: CapabilityGroup[] = [
   },
   {
     title: SETTINGS.label,
-    items: SETTINGS_PAGES.map((s) => ({ label: s.label, perm: permissionForPath(s.href) })),
+    items: [
+      ...SETTINGS_PAGES.map((s) => ({ label: s.label, perm: permissionForPath(s.href) })),
+      // The /settings catch-all of ROLE_PROTECTED: a settings page with no rule of its own.
+      { label: ACCESS.otherSettings.label, perm: ACCESS.otherSettings },
+    ],
   },
   {
     title: "פעולות",
@@ -58,6 +62,12 @@ export const CAPABILITY_GROUPS: CapabilityGroup[] = [
       { label: "חזרה לבדיקה הקודמת", perm: ACCESS.stepBack },
       // The worker pickers: testing page, shipments (useShipmentWorker), item files.
       { label: "עבודה בשם עובד אחר", perm: ACCESS.actAsOtherWorker },
+      // POST api/packages (its withAuth).
+      { label: ACCESS.createPackage.label, perm: ACCESS.createPackage },
+      // DELETE api/shipments/[id] with_taken_in, and the shipments table's delete.
+      { label: ACCESS.deleteTakenInShipment.label, perm: ACCESS.deleteTakenInShipment },
+      // GET api/health/jobs (its withAuth): the dashboard's background-jobs strip.
+      { label: ACCESS.healthJobs.label, perm: ACCESS.healthJobs },
     ],
   },
 ];

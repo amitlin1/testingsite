@@ -67,10 +67,29 @@ export const ReferenceKeys = {
 export type FolderPathParse = { ok: true; path: string } | { ok: false; error: string };
 
 /**
+ * The folders the app itself writes into the default bucket: item attachments, the frozen report
+ * PDFs, signatures and logos, the shipment signatures. The file manager shows them but never
+ * deletes, renames, moves or uploads into them; their records are what the rest of the app reads.
+ */
+const APP_MANAGED_FOLDERS = ['items/', 'reports/', 'shipments/'] as const;
+
+/**
  * The file manager keeps the user's own names, at the bucket root and below
  * (re-uploading a name overwrites; versioning keeps the previous bytes).
  */
 export const FileManagerKeys = {
+  /**
+   * A path inside a folder the app manages (APP_MANAGED_FOLDERS), or that folder itself, with or
+   * without its slash — compared the way the bucket compares keys (case-sensitive), after the same
+   * clean-up as normalizeFolder. A path with a `..` segment counts too: it is never a manager path.
+   */
+  isAppManaged(raw: string): boolean {
+    const path = raw.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (path.split('/').some((seg) => seg === '..')) return true;
+    return APP_MANAGED_FOLDERS.some((f) => path === f.slice(0, -1) || path.startsWith(f));
+  },
+  /** What the manager answers for such a path. */
+  appManagedText: 'התיקייה הזו מנוהלת על ידי המערכת (קבצים של פריטים, דוחות ומשלוחים). אי אפשר למחוק, לשנות שם או להעלות בה ממנהל הקבצים.',
   /** A folder: '' for the root, otherwise 'a/b/' (trailing slash, no leading slash, no `..` segment). */
   normalizeFolder(raw: unknown): FolderPathParse {
     if (raw == null || raw === '') return { ok: true, path: '' };
