@@ -51,7 +51,7 @@ export default function PackagePage() {
   if (loading && !pkg && !notFound) {
     return (
       <div dir="rtl" aria-busy="true" style={{ height: "100%", overflowY: "auto", boxSizing: "border-box" }}>
-        <div style={{ boxSizing: "border-box", width: "var(--page-width)", margin: "0 auto", padding: "var(--space-xl) var(--space-lg) 64px" }}>
+        <div style={{ boxSizing: "border-box", width: "var(--page-width, 94%)", margin: "0 auto", padding: "var(--space-xl) var(--space-lg) 64px" }}>
           {back}
           <div style={{ ...card, padding: 24, marginTop: 14 }}>
             <Skeleton width={110} height={13} />
@@ -106,7 +106,7 @@ export default function PackagePage() {
   // as /packages), never the shell's content box.
   return (
     <div dir="rtl" style={{ height: "100%", overflowY: "auto", overscrollBehavior: "contain", color: INK }}>
-    <div style={{ boxSizing: "border-box", width: "var(--page-width)", margin: "0 auto", padding: "var(--space-xl) var(--space-lg) 64px" }}>
+    <div style={{ boxSizing: "border-box", width: "var(--page-width, 94%)", margin: "0 auto", padding: "var(--space-xl) var(--space-lg) 64px" }}>
       {back}
 
       {loadError && (

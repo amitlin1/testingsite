@@ -6,7 +6,7 @@ import "./shipments.css";
 export default function ShipmentsPage() {
     return (
         <Box sx={{ py: 4, px: 3 }}>
-            <Box sx={{ width: "var(--page-width)", mx: "auto" }}>
+            <Box sx={{ width: "var(--page-width, 94%)", mx: "auto" }}>
                 <ShipmentTable />
             </Box>
         </Box>

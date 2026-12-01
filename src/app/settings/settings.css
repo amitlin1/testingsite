@@ -17,7 +17,7 @@
   padding: var(--space-xl) var(--space-lg);
 }
 .settings-page {
-  width: var(--page-width);
+  width: var(--page-width, 94%);
   margin-inline: auto;
   min-height: 100%;
   display: flex;

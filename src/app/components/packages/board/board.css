@@ -3,7 +3,7 @@
    row. Colours and sizes are design tokens (src/styles/tokens.css); the pill,
    field and icon-button vocabulary comes from src/components/ui/controls.css. */
 
-.pb-page { box-sizing: border-box; width: var(--page-width); margin: 0 auto; padding: var(--space-xl) var(--space-lg) var(--space-xxl); display: flex; flex-direction: column; gap: 18px; color: var(--color-ink); }
+.pb-page { box-sizing: border-box; width: var(--page-width, 94%); margin: 0 auto; padding: var(--space-xl) var(--space-lg) var(--space-xxl); display: flex; flex-direction: column; gap: 18px; color: var(--color-ink); }
 .pb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .pb-title { margin: 0; font-size: var(--text-page); font-weight: 700; line-height: 1.1; letter-spacing: -0.374px; }
 .pb-sub { margin: 8px 0 0; font-size: var(--text-body); color: var(--color-ink-muted-70); }

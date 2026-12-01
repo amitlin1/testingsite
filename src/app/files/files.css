@@ -5,7 +5,7 @@
 /* The page frame: the settings pages' column and padding. */
 .files-page {
   box-sizing: border-box;
-  width: var(--page-width);
+  width: var(--page-width, 94%);
   margin-inline: auto;
   padding: var(--space-xl) var(--space-lg);
   direction: rtl;

@@ -373,7 +373,7 @@ export default function ItemHistoryPage() {
 
   const shell: React.CSSProperties = {
     boxSizing: "border-box",
-    width: "var(--page-width)",
+    width: "var(--page-width, 94%)",
     margin: "0 auto",
     padding: "var(--space-lg) var(--space-lg) var(--space-xxl)",
     color: INK,
