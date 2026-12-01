@@ -83,7 +83,9 @@ export const ROLE_PROTECTED: ReadonlyArray<{
   { prefix: "/settings/users", perm: ACCESS.usersAdmin },
   { prefix: "/settings/customers", perm: ACCESS.customersSettings },
   { prefix: "/settings/item-types", perm: ACCESS.itemTypesSettings },
-  { prefix: "/settings/packages", perm: ACCESS.packagesSettings },
+  // Only a redirect to /settings/item-types now (the package types moved there): whoever may open
+  // that page may follow an old link. Editing a package type there needs ACCESS.packagesSettings.
+  { prefix: "/settings/packages", perm: ACCESS.itemTypesSettings },
   { prefix: "/settings/sources", perm: ACCESS.sourcesSettings },
   { prefix: "/settings/item-status", perm: ACCESS.itemStatusSettings },
   { prefix: "/settings/test-station-status", perm: ACCESS.testStationStatusSettings },

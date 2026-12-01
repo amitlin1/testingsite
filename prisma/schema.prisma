@@ -42,9 +42,21 @@ model customers {
   customer_code String @db.VarChar(100)
 }
 
+/// The shared package counter of every customer, until 2026-11-30: no longer written. On the day
+/// of the switch it bounds where customer_daily_counters starts.
 model daily_counters {
   date_key DateTime @id @db.Date
   counter  Int?     @default(0)
+}
+
+/// The package counter in a box id (CCC ddMMyy NNNN SS) per customer code and day — the id's own
+/// prefix (lib/packages/lifecycle.ts reservePackageCounters / releasePackageCounters).
+model customer_daily_counters {
+  customer_code String   @db.VarChar(3)
+  date_key      DateTime @db.Date
+  counter       Int
+
+  @@id([customer_code, date_key])
 }
 
 model item_route_history {

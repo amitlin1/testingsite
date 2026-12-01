@@ -47,6 +47,8 @@ export const CAPABILITY_GROUPS: CapabilityGroup[] = [
     title: "פעולות",
     items: [
       { label: "קליטת מארז מהמשלוח", perm: ACCESS.intake },
+      // הגדרות › סוגי פריטים ומארזים: creating, editing and deleting package types.
+      { label: "עריכת סוגי מארז ותכולתם", perm: ACCESS.packagesSettings },
       // The testing API's permission — the same one as the testing screen.
       { label: "התחלת בדיקה ושליחת תוצאה", perm: permissionForPath("/api/testing/results") },
       { label: "חתימה על הדוחות בסגירת מארז", perm: ACCESS.reportClosingSign },

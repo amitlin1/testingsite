@@ -33,9 +33,14 @@ export type PackageTypeSummary = {
   /** ok = every route fits; warn = at least one problem; none = no template. */
   health: "ok" | "warn" | "none";
   warning: string | null;
-  /** Packages created from this type (for the delete guard on the screen). */
+  /** Packages created from this type: the settings screen's "most active first" order. */
   package_count: number;
+  /** The template's lines in their order — the settings screen shows them on the type's card. */
+  lines: PackageTypeSummaryLine[];
 };
+
+/** A template line as the package-types list carries it. */
+export type PackageTypeSummaryLine = { item_type_id: number; quantity: number; route_number: number };
 
 /** One line of a template, with the warning its route earns against the kit's routes. */
 export type TemplateLineView = {

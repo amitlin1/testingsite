@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api/client";
 import { deleteItem, saveItem } from "@/app/lib/items/edit";
 import { addBoxItem, canAddBoxItem, memberTypesOf, patchBox, useInvalidatePackages } from "../data";
 import type { ItemTypeLite } from "@/app/lib/lookups/contract";
+import { PICK_ROW_ATTR } from "./usePaintSelect";
 
 type Item = PackageView["items"][number];
 
@@ -341,9 +342,14 @@ type PackageRowProps = {
   onLabels: () => void;
   onDelete: () => void;
   onBarcode: (it: Item) => void;
+  /** The board shows its pick column (pending boxes to take in together): this row's cell in it —
+   *  its checkbox, or nothing for a box that cannot be picked. */
+  pickColumn?: boolean;
+  pick?: React.ReactNode;
+  picked?: boolean;
 };
 
-export default function PackageRow({ pkg, expanded, onToggle, hit, hitItems, itemTypes, onIntake, intakeBusy, onLabels, onDelete, onBarcode }: PackageRowProps) {
+export default function PackageRow({ pkg, expanded, onToggle, hit, hitItems, itemTypes, onIntake, intakeBusy, onLabels, onDelete, onBarcode, pickColumn, pick, picked }: PackageRowProps) {
   // One edit at a time inside a box: the whole box, or one of its items.
   const [edit, setEdit] = React.useState<{ kind: "pkg" } | { kind: "item"; id: string } | null>(null);
   const readOnly = pkg.shipment_is_sent;
@@ -357,15 +363,17 @@ export default function PackageRow({ pkg, expanded, onToggle, hit, hitItems, ite
   return (
     <div className="pb-pkg">
       <div
-        className={`pb-grid pb-pkg-row pb-pkg-row--click${hit ? " pb-pkg-row--hit" : ""}`}
+        className={`pb-grid pb-pkg-row pb-pkg-row--click${hit ? " pb-pkg-row--hit" : ""}${picked ? " pb-pkg-row--picked" : ""}`}
+        {...(pick ? { [PICK_ROW_ATTR]: pkg.item_id } : {})}
         onClick={(e) => {
           // The row toggles like the chevron — except clicks on its own
-          // controls (chevron, actions, links) and text being selected.
-          if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label")) return;
+          // controls (chevron, actions, links, the pick cell) and text being selected.
+          if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label, .pb-pick")) return;
           if (window.getSelection()?.toString()) return;
           onToggle();
         }}
       >
+        {pickColumn && <span className="pb-pick">{pick}</span>}
         <button type="button" className="pkg-iconbtn" onClick={onToggle} aria-expanded={open} aria-label={open ? "הסתרת פריטי המארז" : "הצגת פריטי המארז"}>
           <ChevronDown size={18} strokeWidth={1.75} aria-hidden className={`pb-chev${open ? "" : " pb-chev--closed"}`} />
         </button>

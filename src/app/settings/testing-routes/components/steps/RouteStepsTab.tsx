@@ -1,9 +1,9 @@
 "use client";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
-import { Alert, Button, IconButton, Skeleton, Tag, SearchableCombobox } from "@/components/ui";
+import { Alert, Button, IconButton, Skeleton, Tag, SearchableCombobox, cn } from "@/components/ui";
 import { useSettingsToast } from "../../../components/useSettingsToast";
-import { AlertTriangle, ArrowUp, ArrowDown, ExternalLink, Package, X, Plus, Save, Route } from "lucide-react";
+import { AlertTriangle, ArrowUp, ArrowDown, ExternalLink, GripVertical, Package, X, Plus, Save, Route } from "lucide-react";
 import { getJson, sendJson } from "@/lib/api/client";
 import { popupTemplatesHref } from "@/app/lib/links";
 import { checkItemRouteAgainstPackage, checkPackageRoute } from "@/app/lib/packages/route-rules";
@@ -12,6 +12,7 @@ import type { ContextLineJson, FieldsContextJson, StationTypeJson } from "@/app/
 import { roleAtStep } from "@/app/lib/popup-templates/placement";
 import { usePopupTemplateTypes } from "../../lib/resources";
 import { SharedRouteNotice } from "../editor/SharedRouteNotice";
+import { useReorderDrag } from "../editor/useReorderDrag";
 import { useDraftStore } from "../../lib/draftStore";
 import { alignedStepUids, kitIdOf, otherKits, packageLevelIds, stationLabel } from "../../lib/fieldsContext";
 import { API, parseRouteRow, parseRouteRows } from "../../lib/wire";
@@ -22,7 +23,7 @@ import {
   EDITOR_TEXT, MAP_STATE_TEXT, NO_ROUTE_TEXT, STEPS_PARTS_TEXT, lineSubText, qtyText, routeNumberText,
   sharedStepsNoticeText, stepsTitleText,
 } from "../../lib/labels";
-import { STEPS_EDITOR_TEXT, moveStepDownTitle, moveStepUpTitle, removeStepTitle, routeNotCreatedText } from "../../lib/stepsLabels";
+import { STEPS_EDITOR_TEXT, dragStepTitle, moveStepDownTitle, moveStepUpTitle, removeStepTitle, routeNotCreatedText } from "../../lib/stepsLabels";
 import { errorMessage } from "@/lib/errors";
 import { itemRouteMissingText } from "@/app/lib/packages/template-wire";
 
@@ -378,17 +379,26 @@ function StepsEditor({ target, stationTypes, stations, onSaved, notice }: StepsE
     setSteps(newSteps);
   };
 
-  const handleMoveStep = (index: number, direction: "up" | "down") => {
-    if (direction === "up" && index > 0) {
-      const newSteps = [...steps];
-      [newSteps[index - 1], newSteps[index]] = [newSteps[index], newSteps[index - 1]];
-      setSteps(newSteps);
-    } else if (direction === "down" && index < steps.length - 1) {
-      const newSteps = [...steps];
-      [newSteps[index + 1], newSteps[index]] = [newSteps[index], newSteps[index + 1]];
-      setSteps(newSteps);
-    }
+  // The one reorder: the arrows move a step by one place, a drag by any number — both only change
+  // the unsaved steps, and "שמור" sends them.
+  const moveStep = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= steps.length) return;
+    const newSteps = [...steps];
+    const [moved] = newSteps.splice(from, 1);
+    newSteps.splice(to, 0, moved);
+    setSteps(newSteps);
   };
+
+  const handleMoveStep = (index: number, direction: "up" | "down") => {
+    moveStep(index, direction === "up" ? index - 1 : index + 1);
+  };
+
+  // Drag a step by its grip (useReorderDrag, as the field rows): keyed by place, which holds still
+  // while a drag is under way. A drop before / after `to` is the place it takes once it left `from`.
+  const reorder = useReorderDrag<number>(({ from, to, after }) => {
+    const at = after ? to + 1 : to;
+    moveStep(from, from < at ? at - 1 : at);
+  });
 
   const handleSave = async () => {
     setSaving(true);
@@ -479,15 +489,49 @@ function StepsEditor({ target, stationTypes, stations, onSaved, notice }: StepsE
                 </div>
               ) : (
                 <>
+                  {steps.length > 0 && (
+                  <div className="rf-steps__list">
                   {steps.map((step, index) => {
                     const name = stationLabel(stations, step.typeId);
                     const packageLevel = stations[step.typeId]?.package_level ?? false;
                     const tpl = packageLevel ? templateRoleAt(step.typeId, index, steps.length) : null;
+                    // No line where a drop would leave the order as it is (beside the step dragged).
+                    const drop = reorder.dropAt(index);
+                    const dropLine = (drop === "before" && reorder.dragging(index - 1)) || (drop === "after" && reorder.dragging(index + 1)) ? null : drop;
                     return (
                       // The uid is the step's identity; a step added here (no uid yet) is keyed
                       // by its place until the save gives it one. Never an index-derived uid.
-                      <React.Fragment key={step.uid ?? `new-${index}`}>
+                      <div
+                        key={step.uid ?? `new-${index}`}
+                        className={cn(
+                          "rf-step",
+                          reorder.dragging(index) && "rf-step--dragging",
+                          dropLine === "before" && "rf-step--drop-before",
+                          dropLine === "after" && "rf-step--drop-after",
+                        )}
+                        {...reorder.targetProps(index)}
+                      >
                       <div className="route-step">
+                        {/* Mouse only: the arrows are the keyboard path, so the grip is no tab stop. */}
+                        <span
+                          className="rf-step__grip"
+                          draggable
+                          title={dragStepTitle(name)}
+                          aria-hidden="true"
+                          onDragStart={(e) => {
+                            reorder.start(index);
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", name);
+                            const row = e.currentTarget.closest<HTMLElement>(".route-step");
+                            if (row) {
+                              const r = row.getBoundingClientRect();
+                              e.dataTransfer.setDragImage(row, e.clientX - r.left, e.clientY - r.top);
+                            }
+                          }}
+                          onDragEnd={reorder.end}
+                        >
+                          <GripVertical size={16} strokeWidth={1.75} />
+                        </span>
                         <span className="route-step__num">{index + 1}</span>
                         <span style={{ flex: 1, fontSize: "var(--text-body-sm)", fontWeight: 600, color: "var(--color-ink)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "var(--space-xs)" }}>
                           {name}
@@ -516,9 +560,11 @@ function StepsEditor({ target, stationTypes, stations, onSaved, notice }: StepsE
                           </span>
                         </div>
                       )}
-                      </React.Fragment>
+                      </div>
                     );
                   })}
+                  </div>
+                  )}
                   {steps.length === 0 && (
                     <div style={{ fontSize: "var(--text-small)", color: "var(--color-ink-muted-48)", padding: "var(--space-xs) 0" }}>{STEPS_EDITOR_TEXT.noSteps}</div>
                   )}

@@ -40,7 +40,12 @@ export async function packageTypeSummaries(): Promise<PackageTypeSummary[]> {
   const types = await prisma.item_types.findMany({
     where: { is_package: true },
     orderBy: { item_type_desc: "asc" },
-    include: { package_contents: { select: { item_type_id: true, quantity: true, route_number: true } } },
+    include: {
+      package_contents: {
+        select: { item_type_id: true, quantity: true, route_number: true },
+        orderBy: [{ sort_order: "asc" }, { id: "asc" }],
+      },
+    },
   });
   const packageLevel = await loadPackageLevelTypeIds(prisma);
   const routes = await prisma.testing_routes.findMany({ select: { item_type_id: true, route_number: true, route_steps: true } });
@@ -76,6 +81,7 @@ export async function packageTypeSummaries(): Promise<PackageTypeSummary[]> {
       health: lines.length === 0 ? "none" : warning ? "warn" : "ok",
       warning,
       package_count: countByType.get(t.item_type_id) ?? 0,
+      lines: lines.map((l) => ({ item_type_id: l.item_type_id, quantity: l.quantity, route_number: l.route_number })),
     };
   });
 }

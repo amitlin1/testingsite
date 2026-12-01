@@ -6,8 +6,47 @@ import { Add as AddIcon, Delete as DeleteIcon, QrCodeScanner as QrCodeScannerIco
 import type { NewShipment } from "@/app/lib/shipments/contract";
 import type { DirectoryWorker } from "@/lib/users/rules";
 import { certSummary, dateInputValue, lineIsEmpty, type ShipmentLine } from "@/app/lib/shipments/form";
+import NewPackageTypeDialog, { type CreatedPackageType } from "@/app/components/packages/NewPackageTypeDialog";
 
 /** The pieces the shipment forms (new, edit, return) share, drawn the same in each. */
+
+type BoxTypeOption = { id: number; name: string };
+
+/** A line's box type: the list of package types, whose last row creates a missing one from what
+ *  was typed (NewPackageTypeDialog, opened by the section). */
+function BoxTypeField({ itemTypes, value, onChange, onCreate, error, helperText, index }: {
+    itemTypes: BoxTypeOption[];
+    value: number | undefined;
+    onChange: (id: number) => void;
+    onCreate: (typed: string) => void;
+    error: boolean;
+    helperText: string | undefined;
+    index: number;
+}) {
+    const [typed, setTyped] = React.useState("");
+    const name = typed.trim();
+    const exists = itemTypes.some((t) => t.name.trim() === name);
+    return (
+        <SearchableCombobox<BoxTypeOption>
+            options={itemTypes}
+            getOptionLabel={(option) => option.name}
+            isOptionEqualToValue={(o, v) => o.id === v.id}
+            value={itemTypes.find((t) => t.id === value) || null}
+            onChange={(newValue) => onChange(newValue?.id ?? 0)}
+            onInputChange={(_e, v, reason) => { if (reason === "input") setTyped(v); else if (reason === "reset") setTyped(""); }}
+            placeholder="סוג מארז"
+            ariaLabel={`סוג מארז, שורה ${index + 1}`}
+            error={error}
+            helperText={helperText}
+            listFooter={exists ? null : (
+                <button type="button" className="itp-create" onClick={() => onCreate(name)}>
+                    <AddIcon fontSize={15} aria-hidden />
+                    {name ? <>צור סוג מארז חדש <bdi>&quot;{name}&quot;</bdi></> : "צור סוג מארז חדש"}
+                </button>
+            )}
+        />
+    );
+}
 
 /** A form's save that got no answer (failureText's `noAnswer`): what is typed stays in the form. */
 export const SHIPMENT_FORM_NO_ANSWER = "אין תקשורת עם השרת. בדוק את החיבור ונסה שוב — הפרטים שהזנת נשמרו בטופס.";
@@ -97,6 +136,26 @@ export function ShipmentLinesSection({ control, errors, fields, lines, itemTypes
     append: (line: ShipmentLine) => void;
     remove: (index: number) => void;
 }) {
+    // A box type the shipment declares but the system does not have yet: created here, then set on
+    // the line it was typed in (`apply`), or — from the section's own button — added as a line.
+    const [createFor, setCreateFor] = React.useState<{ name: string; line: number | null; apply: ((id: number) => void) | null } | null>(null);
+    const [created, setCreated] = React.useState<{ text: string; warn: boolean } | null>(null);
+
+    const onCreated = (t: CreatedPackageType) => {
+        if (createFor?.apply) {
+            createFor.apply(t.item_type_id);
+        } else {
+            // Into the first empty line, else a new one.
+            const empty = (lines ?? []).findIndex((l) => lineIsEmpty(l));
+            if (empty >= 0) remove(empty);
+            append({ item_type_id: t.item_type_id, quantity: 0 });
+        }
+        setCreated(t.warning
+            ? { text: t.warning, warn: true }
+            : { text: `סוג המארז "${t.item_type_desc}" נוצר ונבחר במשלוח. נשאר להזין כמות.`, warn: false });
+        setCreateFor(null);
+    };
+
     return (
         <>
             <div style={{ marginTop: "var(--space-lg)", borderTop: "1px solid var(--color-hairline)", paddingTop: "var(--space-md)" }}>
@@ -108,6 +167,10 @@ export function ShipmentLinesSection({ control, errors, fields, lines, itemTypes
                         </Button>
                         <Button variant="outlined" size="small" startIcon={<AddIcon fontSize={16} aria-hidden />} onClick={() => append({ item_type_id: 0, quantity: 0 })}>
                             הוסף סוג מארז
+                        </Button>
+                        <Button variant="text" size="small" onClick={() => setCreateFor({ name: "", line: null, apply: null })}
+                            title="סוג מארז שעוד לא קיים במערכת">
+                            סוג מארז חדש
                         </Button>
                     </div>
                 </div>
@@ -131,13 +194,12 @@ export function ShipmentLinesSection({ control, errors, fields, lines, itemTypes
                                     deps: [`shipment_items.${index}.quantity`],
                                 }}
                                 render={({ field: { onChange, value } }) => (
-                                    <SearchableCombobox<{ id: number; name: string }>
-                                        options={itemTypes}
-                                        getOptionLabel={(option) => option.name}
-                                        isOptionEqualToValue={(o, v) => o.id === v.id}
-                                        value={itemTypes.find((t) => t.id === value) || null}
-                                        onChange={(newValue) => onChange(newValue?.id ?? 0)}
-                                        placeholder="סוג מארז"
+                                    <BoxTypeField
+                                        itemTypes={itemTypes}
+                                        value={value}
+                                        onChange={onChange}
+                                        onCreate={(typed) => setCreateFor({ name: typed, line: index, apply: onChange })}
+                                        index={index}
                                         error={!!errors.shipment_items?.[index]?.item_type_id}
                                         helperText={errors.shipment_items?.[index]?.item_type_id?.message}
                                     />
@@ -181,7 +243,21 @@ export function ShipmentLinesSection({ control, errors, fields, lines, itemTypes
                         ) : <span />}
                     </div>
                 ))}
+                {created && (
+                    <Alert severity={created.warn ? "warning" : "success"} sx={{ mt: 1.5 }} onClose={() => setCreated(null)}>
+                        {created.text}
+                    </Alert>
+                )}
             </div>
+            <NewPackageTypeDialog
+                open={createFor != null}
+                initialName={createFor?.name ?? ""}
+                intro={createFor?.line != null
+                    ? `אחרי היצירה הוא ייבחר בשורה ${createFor.line + 1} של המשלוח.`
+                    : "אחרי היצירה הוא יתווסף כשורה במשלוח."}
+                onClose={() => setCreateFor(null)}
+                onCreated={onCreated}
+            />
             <div style={{ marginTop: "var(--space-md)", display: 'flex', justifyContent: 'flex-end', fontSize: "var(--text-body-sm)", fontWeight: 600 }}>
                 <span>
                     סה״כ מארזים (מחושב): <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{total}</span>

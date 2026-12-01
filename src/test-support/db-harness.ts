@@ -272,6 +272,7 @@ const TRUNCATE_TABLES = [
   "shipments",
   "customers",
   "daily_counters",
+  "customer_daily_counters",
 ].join(", ");
 
 /** Wipes every operational + ledger table and re-seeds the static fixtures. */

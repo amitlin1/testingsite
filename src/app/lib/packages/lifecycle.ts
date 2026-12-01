@@ -5,7 +5,7 @@ import { abandonRun, forgetItem } from "@/app/lib/metrics/ledger/item-lifecycle"
 import { TransactionClient } from "@/lib/db";
 import { ItemStatus } from "@/lib/item-status";
 import { PackageError } from "./errors";
-import { CUSTOMER_CODE_RULE, MAX_DAILY_PACKAGES, idCustomerCode } from "./ids";
+import { CUSTOMER_CODE_DIGITS, CUSTOMER_CODE_RULE, ID_TOTAL_DIGITS, MAX_DAILY_PACKAGES, idCustomerCode, type IdDateParts } from "./ids";
 import { checkItemRouteAgainstPackage, checkPackageRoute, loadPackageLevelTypeIds, loadRouteShape, type RouteShape } from "./route-rules";
 import { itemRouteNumber } from "./template-wire";
 
@@ -71,32 +71,86 @@ export function idCodeOrRefuse(customerCode: string | null | undefined): string 
 }
 
 /**
- * Reserves `count` consecutive values of the day's package counter in one
- * statement and answers the first; the values are first .. first+count-1.
- * The row lock this upsert takes is held to commit, so two savers running at
- * once queue behind each other and can never mint the same prefix.
+ * Reserves `count` consecutive values of the customer's package counter for
+ * the day in one statement and answers the first; the values are
+ * first .. first+count-1. The counter is the id's prefix — the customer's
+ * code and the day — so each customer starts at 0001 every day.
+ *
+ * A (code, day) row starts above every id of its prefix already in items and
+ * above the shared daily_counters of that day (the counter before 2026-11-30):
+ * nothing minted earlier is minted again. The row lock this upsert takes is
+ * held to commit, so two savers running at once queue behind each other and
+ * can never mint the same number.
  */
-export async function reserveDailyPackageCounters(tx: TransactionClient, dateKey: string, count: number): Promise<number> {
+export async function reservePackageCounters(tx: TransactionClient, code: string, day: IdDateParts, count: number): Promise<number> {
+  const { lo, hi } = prefixRange(code, day.datePart);
   const rows = await tx.$queryRaw<{ counter: number }[]>`
-    INSERT INTO daily_counters (date_key, counter)
-    VALUES (${dateKey}::date, ${count})
-    ON CONFLICT (date_key)
-    DO UPDATE SET counter = daily_counters.counter + ${count}
+    INSERT INTO customer_daily_counters (customer_code, date_key, counter)
+    VALUES (${code}, ${day.dateKey}::date, GREATEST(
+      (SELECT COALESCE(MAX(counter), 0) FROM daily_counters WHERE date_key = ${day.dateKey}::date),
+      (SELECT COALESCE(MAX(item_id) / 100 % 10000, 0)::int FROM items WHERE item_id BETWEEN ${lo}::bigint AND ${hi}::bigint)
+    ) + ${count})
+    ON CONFLICT (customer_code, date_key)
+    DO UPDATE SET counter = customer_daily_counters.counter + ${count}
     RETURNING counter
   `;
   const last = Number(rows[0]?.counter);
-  if (!Number.isFinite(last)) throw new Error("daily_counters returned no counter");
+  if (!Number.isFinite(last)) throw new Error("customer_daily_counters returned no counter");
   if (last > MAX_DAILY_PACKAGES) {
     const left = Math.max(0, MAX_DAILY_PACKAGES - (last - count));
     throw new PackageError(
       "DAILY_LIMIT",
       count === 1
-        ? `נקלטו כבר ${MAX_DAILY_PACKAGES} מארזים היום — המונה היומי במזהה מלא`
-        : `המונה היומי במזהה מאפשר עוד ${left} מארזים היום, והמשלוח צריך ${count}`,
+        ? `ללקוח הזה נקלטו כבר ${MAX_DAILY_PACKAGES} מארזים היום — המונה היומי במזהה מלא`
+        : `המונה היומי במזהה מאפשר ללקוח הזה עוד ${left} מארזים היום, והמשלוח צריך ${count}`,
       409,
     );
   }
   return last - count + 1;
+}
+
+/** The ids of one prefix (customer code + ddMMyy), every counter and position. */
+function prefixRange(code: string, datePart: string): { lo: string; hi: string } {
+  return { lo: `${code}${datePart}000000`, hi: `${code}${datePart}999999` };
+}
+
+/**
+ * Boxes deleted with their shipment give their numbers back, so the same
+ * shipment entered again starts where it started: the customer's counter for
+ * that day steps down while its top number is one of them. A number under one
+ * still in use stays spent (the counter never skips back over a live box).
+ *
+ * Only boxes that never entered a route belong here: a box taken in leaves
+ * rows keyed by its id behind (file_objects), so its number is never reused.
+ * Ids of the shape before 2026-11-01 were not minted by this counter and are
+ * passed over.
+ */
+export async function releasePackageCounters(tx: TransactionClient, pendingBoxIds: bigint[]): Promise<void> {
+  const byPrefix = new Map<string, Set<number>>();
+  for (const id of pendingBoxIds) {
+    const s = String(id);
+    if (s.length !== ID_TOTAL_DIGITS || !s.endsWith("00")) continue;
+    const prefix = s.slice(0, CUSTOMER_CODE_DIGITS + 6);
+    if (!byPrefix.has(prefix)) byPrefix.set(prefix, new Set());
+    byPrefix.get(prefix)!.add(Number(s.slice(prefix.length, -2)));
+  }
+  for (const [prefix, freed] of byPrefix) {
+    const code = prefix.slice(0, CUSTOMER_CODE_DIGITS);
+    const datePart = prefix.slice(CUSTOMER_CODE_DIGITS);
+    const [row] = await tx.$queryRaw<{ counter: number }[]>`
+      SELECT counter FROM customer_daily_counters
+      WHERE customer_code = ${code} AND date_key = to_date(${datePart}, 'DDMMYY')
+      FOR UPDATE
+    `;
+    if (!row) continue;
+    let counter = row.counter;
+    while (freed.has(counter)) counter--;
+    if (counter === row.counter) continue;
+    await tx.$executeRaw`
+      UPDATE customer_daily_counters SET counter = ${counter}
+      WHERE customer_code = ${code} AND date_key = to_date(${datePart}, 'DDMMYY')
+    `;
+  }
 }
 
 /** The box's route, refused unless it is a package route (route-rules.ts). */

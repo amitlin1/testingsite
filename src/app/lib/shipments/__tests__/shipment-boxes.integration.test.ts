@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import type { Prisma } from "@prisma/client";
 import * as H from "@/test-support/db-harness";
 import { errorCode } from "@/lib/errors";
+import { localDateParts } from "@/app/lib/packages/ids";
 
 const BOX_TYPE = H.ITEM_TYPE_PACKAGE_CLOSE; // route [INTAKE, CLOSE]
 const OTHER_CUSTOMER = 8;
@@ -59,6 +60,25 @@ const boxRows = () =>
     `SELECT i.item_id::text, i.shipment_item_id, i.makat, i.customer_id, (ir.item_id IS NOT NULL) AS routed
      FROM items i LEFT JOIN item_routes ir ON ir.item_id = i.item_id
      WHERE i.shipment_id = $1 AND i.package_id IS NULL ORDER BY i.item_id`, [H.SHIPMENT_ID]);
+/** The day's counter in each of a shipment's box ids (CCC ddMMyy NNNN 00), in order. */
+const numbersOf = async (shipmentId: number) =>
+  (await H.q<{ item_id: string }>(
+    "SELECT item_id::text FROM items WHERE shipment_id = $1 AND package_id IS NULL ORDER BY item_id", [shipmentId],
+  )).map((r) => Number(r.item_id.slice(-6, -2)));
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, k) => from + k);
+
+/** A new shipment of `quantity` boxes as the intake form saves it (POST /api/shipments: save.ts createShipment). */
+async function enter(code: string, customer: number, quantity: number) {
+  const s = await saveMod.createShipment({
+    shipment_code: code, customer_id: customer, shipment_date: new Date(),
+    lines: lines.readShipmentLines([line(ROW1, { quantity, cert_row_raw: null })], code),
+    amount: quantity, makat: "MK-1", receiver: { id: null, name: null }, sender: { id: null, name: null },
+    sourceId: null, poc: null, allowDuplicate: true,
+  });
+  return { id: s.id, numbers: await numbersOf(s.id) };
+}
+const drop = (shipmentId: number, withTakenIn = false) => tx((t) => saveMod.deleteShipment(t, shipmentId, { withTakenIn }));
+
 const lineIds = async () => (await H.q<{ id: number }>("SELECT id FROM shipment_items WHERE shipment_id = $1 ORDER BY id", [H.SHIPMENT_ID])).map((r) => r.id);
 
 describe("shipment boxes follow their lines", { skip: H.skipReason() }, () => {
@@ -75,6 +95,8 @@ describe("shipment boxes follow their lines", { skip: H.skipReason() }, () => {
   beforeEach(async () => {
     await H.resetDb();
     await H.q("INSERT INTO customers (id, name, customer_code) VALUES ($1, 'OTHER', '902')", [OTHER_CUSTOMER]);
+    // The fixture's shipment carries a fixed id: shipments created here (enter) take the next ones.
+    await H.q("SELECT setval(pg_get_serial_sequence('shipments', 'id'), (SELECT MAX(id) FROM shipments))");
     await H.q(
       `INSERT INTO package_contents (package_type_id, item_type_id, quantity, route_number, sort_order) VALUES ($1, $2, 1, 1, 0)`,
       [BOX_TYPE, H.ITEM_TYPE_IN_BOX],
@@ -117,7 +139,7 @@ describe("shipment boxes follow their lines", { skip: H.skipReason() }, () => {
     assert.equal(bs.length, 300);
     const counters = bs.map((b) => Number(b.item_id.slice(-6, -2))).sort((a, b) => a - b);
     assert.deepEqual(counters, Array.from({ length: 300 }, (_, k) => counters[0] + k));
-    const [day] = await H.q<{ counter: number }>("SELECT counter FROM daily_counters ORDER BY date_key DESC LIMIT 1");
+    const [day] = await H.q<{ counter: number }>("SELECT counter FROM customer_daily_counters WHERE customer_code = '901'");
     assert.equal(day.counter, counters[299]);
   });
 
@@ -246,6 +268,57 @@ describe("shipment boxes follow their lines", { skip: H.skipReason() }, () => {
     await send(2);
     const [row] = await H.q<{ is_sent: boolean }>("SELECT is_sent FROM shipments WHERE id = $1", [H.SHIPMENT_ID]);
     assert.equal(row.is_sent, true, "nothing is left to send");
+  });
+
+  it("13. each customer counts its own boxes, from 0001 every day", async () => {
+    const a = await enter("A", H.CUSTOMER_ID, 50);
+    const b = await enter("B", H.CUSTOMER_ID, 10);
+    const c = await enter("C", OTHER_CUSTOMER, 5);
+    assert.deepEqual(a.numbers, range(1, 50));
+    assert.deepEqual(b.numbers, range(51, 60), "the customer's second shipment of the day goes on");
+    assert.deepEqual(c.numbers, range(1, 5), "another customer starts at 0001");
+    const [id] = await H.q<{ item_id: string }>("SELECT item_id::text FROM items WHERE shipment_id = $1 LIMIT 1", [c.id]);
+    assert.equal(id.item_id.slice(0, 9), `902${localDateParts().datePart}`);
+  });
+
+  it("14. a deleted shipment gives its numbers back: entered again it gets them again — unless a later one sits above", async () => {
+    const a = await enter("A", H.CUSTOMER_ID, 50);
+    await drop(a.id);
+    const again = await enter("A", H.CUSTOMER_ID, 50);
+    assert.deepEqual(again.numbers, range(1, 50), "the same shipment entered again starts at 0001");
+
+    const b = await enter("B", H.CUSTOMER_ID, 10);
+    await drop(again.id);
+    const c = await enter("C", H.CUSTOMER_ID, 5);
+    assert.deepEqual(b.numbers, range(51, 60));
+    assert.deepEqual(c.numbers, range(61, 65), "under a box still in use the numbers stay spent");
+
+    await drop(c.id);
+    await drop(b.id);
+    const d = await enter("D", H.CUSTOMER_ID, 2);
+    assert.deepEqual(d.numbers, range(51, 52), "each delete steps back over its own numbers only: 0001–0050 were freed while 0051–0060 sat above, and stay spent");
+  });
+
+  it("15. a box taken in keeps its number spent; the pending ones above it come back", async () => {
+    const a = await enter("A", H.CUSTOMER_ID, 3);
+    const [first] = await H.q<{ item_id: string }>(
+      "SELECT item_id::text FROM items WHERE shipment_id = $1 AND package_id IS NULL ORDER BY item_id LIMIT 1", [a.id]);
+    await tx((t) => boxes.intakeBox(t, BigInt(first.item_id)));
+    await drop(a.id, true);
+    const again = await enter("A", H.CUSTOMER_ID, 3);
+    assert.deepEqual(again.numbers, range(2, 4), "0001 was taken in — its files stay keyed by it");
+  });
+
+  it("16. a customer's first box of the day starts above the shared counter of that day and above any id of its prefix", async () => {
+    const { dateKey, datePart } = localDateParts();
+    await H.q("INSERT INTO daily_counters (date_key, counter) VALUES ($1::date, 40)", [dateKey]);
+    await H.q(
+      `INSERT INTO items (item_id, customer_id, item_type_id, shipment_id, makat, model, manufacturer_name, manufacturer_no)
+       VALUES ($1::bigint, $2, $3, $4, 'MK-1', '', '', '')`,
+      [`902${datePart}007700`, OTHER_CUSTOMER, BOX_TYPE, H.SHIPMENT_ID],
+    );
+    assert.deepEqual((await enter("A", H.CUSTOMER_ID, 2)).numbers, range(41, 42), "above the shared counter");
+    assert.deepEqual((await enter("B", OTHER_CUSTOMER, 2)).numbers, range(78, 79), "above the id already minted");
   });
 
   it("11. a send names its shipments once each, every one with lines; the older single body still reads", () => {

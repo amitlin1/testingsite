@@ -6,8 +6,13 @@
  *   CCC ddMMyy NNNN SS
  *   │   │      │    └─ position inside the package: 00 = the package itself,
  *   │   │      │       01..99 = items in the order they were added
- *   │   │      └────── daily package counter (0001..9999), shared by every
- *   │   │              customer — so the id is unique whatever the code
+ *   │   │      └────── the customer's package counter for the day
+ *   │   │              (0001..9999), kept per code and day — the id's own
+ *   │   │              prefix, so it is unique whatever the code
+ *   │   │              (lifecycle.ts reservePackageCounters). A deleted
+ *   │   │              shipment's boxes never taken in give their numbers back
+ *   │   │              (releasePackageCounters). Until 2026-11-30 one counter
+ *   │   │              was shared by every customer.
  *   │   └───────────── date the box was minted — its shipment's save
  *   │                  (boxes.ts) — server clock (TZ=Asia/Jerusalem)
  *   └───────────────── the customer's code (customers.customer_code): 3 digits,
@@ -105,7 +110,9 @@ export function baseOfId(id: bigint | number | string): string {
 }
 
 /**
- * Sorts ids in the order they were minted: yyMMdd + the day's counter. The id
+ * Sorts one customer's ids (a shipment's boxes) in the order they were minted:
+ * yyMMdd + the day's counter — each customer counts on its own, so across
+ * customers the counter orders nothing within a day. The id
  * itself does not sort that way — its date is ddMMyy and it starts with the
  * customer — so "the newest box" is never the largest id. Both widths end in
  * the same ddMMyy NNNN SS tail, so they sort together. Legacy ids sort before

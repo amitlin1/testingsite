@@ -75,11 +75,51 @@
 
 .pb-empty { text-align: center; padding: 56px 24px; }
 
+/* Bulk intake (BulkIntakeBar.tsx): the bar above the table, the report of what was refused, and
+   the pick column — a first column, at the row's start, while the list has boxes to take in. */
+.pb-bulk { flex-wrap: wrap; }
+.pb-bulk-report { align-items: flex-start; }
+.pb-bulk-fails { margin: 6px 0 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.pb-table--pick .pb-table-inner { min-width: 1100px; }
+.pb-table--pick .pb-grid { grid-template-columns: 28px 40px minmax(175px, 1.1fr) minmax(160px, 1.3fr) minmax(100px, .8fr) minmax(200px, 1.6fr) minmax(130px, .9fr) 156px; }
+.pb-table--pick .pb-indent { margin-inline-start: 84px; }
+/* The whole height of the row is the checkbox's to press and drag from. */
+.pb-pick { align-self: stretch; margin-block: -10px; display: flex; }
+.pb-pick-hit { flex: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pb-pkg-row--picked { background: var(--color-primary-tint); }
+.pb-table--painting { user-select: none; -webkit-user-select: none; }
+.pb-table--painting .pb-pkg-row--click { cursor: default; }
+
 @media (hover: hover) and (pointer: fine) {
-  .pb-pkg-row:not(.pb-pkg-row--hit):hover { background: var(--color-surface-pearl); }
+  .pb-pkg-row:not(.pb-pkg-row--hit):not(.pb-pkg-row--picked):hover { background: var(--color-surface-pearl); }
   .pb-tab:not([aria-selected="true"]):hover { border-color: var(--color-border-strong); }
 }
 
 @media (max-width: 640px) {
   .pb-page { padding: 20px 16px 40px; }
 }
+
+/* ------------------------------------------------------------------ Tree -- */
+/* The tree, the path and the node's head are the testing screen's (testing.css: .tst-board,
+   .tst-tree, .tst-crumbs, .tst-head); here the page's own gap spaces the board. */
+.pb-board { padding-block: 0; }
+.pb-board .tst-content { gap: 14px; }
+/* A shipment's sub-header inside a customer's table. */
+.pb-group-head {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 16px;
+  background: var(--color-surface-pearl); border-bottom: 1px solid var(--color-divider-soft);
+}
+.pb-group-title { font-size: var(--text-body); font-weight: var(--fw-semibold); }
+.pb-group-meta { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-small); color: var(--color-ink-muted-48); }
+
+/* Beside the tree the table has less room: a narrower tree, tighter columns (the cells already
+   cut long text with an ellipsis), the items indented less. A screen too narrow even for these
+   scrolls the table sideways, as before. */
+.pb-board .tst-tree { flex: 1 1 240px; max-width: 300px; }
+.pb-board .pb-table-inner { min-width: 816px; }
+.pb-board .pb-grid { grid-template-columns: 36px minmax(146px, 1.1fr) minmax(96px, 1.2fr) minmax(60px, .6fr) minmax(104px, 1.5fr) minmax(130px, .9fr) 168px; column-gap: 8px; }
+.pb-board .pb-table--pick .pb-table-inner { min-width: 848px; }
+.pb-board .pb-table--pick .pb-grid { grid-template-columns: 24px 36px minmax(146px, 1.1fr) minmax(96px, 1.2fr) minmax(60px, .6fr) minmax(104px, 1.5fr) minmax(130px, .9fr) 168px; }
+.pb-board .pb-indent { margin-inline-start: 24px; }
+.pb-board .pb-table--pick .pb-indent { margin-inline-start: 24px; }
+.pb-board .pb-igrid { grid-template-columns: 32px minmax(110px, 1.1fr) minmax(88px, .9fr) minmax(72px, .8fr) minmax(56px, .6fr) minmax(130px, 1.6fr) minmax(88px, .8fr) 156px; column-gap: 10px; }
