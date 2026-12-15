@@ -4,12 +4,14 @@ import { HttpError } from "@/lib/http/errors";
 import { parseDbId, readJsonObject } from "@/lib/http/request";
 import { IN_USE_TEXT, prismaRefusal, updateLookupRow } from "@/app/lib/lookups";
 import { customerJson, customerName, readCustomer } from "../customer";
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-export async function PUT(req: Request, { params }: Ctx) {
+export const PUT = withPerm(ACCESS.customersSettings, async function PUT(req: Request, { params }: Ctx) {
   try {
     const id = parseDbId((await params).id);
     const data = readCustomer(await readJsonObject(req));
@@ -19,9 +21,9 @@ export async function PUT(req: Request, { params }: Ctx) {
   } catch (error) {
     return prismaRefusal(error, { notFound: "לקוח לא נמצא" }, "שגיאה בעדכון לקוח");
   }
-}
+});
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+export const DELETE = withPerm(ACCESS.customersSettings, async function DELETE(_req: Request, { params }: Ctx) {
   const { id } = await params;
   try {
     const customerId = parseDbId(id);
@@ -31,4 +33,4 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   } catch (error) {
     return prismaRefusal(error, { notFound: "Customer not found", inUse: IN_USE_TEXT }, "Failed to delete customer");
   }
-}
+});

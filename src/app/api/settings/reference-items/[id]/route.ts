@@ -5,6 +5,8 @@ import { errorResponse } from "@/lib/http/errors";
 import { requireDbId, readJsonObject } from "@/lib/http/request";
 import { serializeReferenceItem, referenceItemWithMembersInclude } from '@/app/lib/reference-items/server';
 import { deleteReferenceItem, saveReferenceItem } from '@/app/lib/reference-items/save';
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = 'nodejs';
 
@@ -15,7 +17,7 @@ const idOf = async (params: Ctx['params']): Promise<number> => requireDbId((awai
 // PUT /api/settings/reference-items/[id]  (JSON) — the body is described in
 // app/lib/reference-items/save.ts. A package reference's member is edited only
 // through its package reference.
-export async function PUT(request: Request, { params }: Ctx) {
+export const PUT = withPerm(ACCESS.referenceItemsSettings, async function PUT(request: Request, { params }: Ctx) {
   try {
     const refId = await idOf(params);
     const body = await readJsonObject(request, 'גוף הבקשה אינו JSON תקין');
@@ -30,12 +32,12 @@ export async function PUT(request: Request, { params }: Ctx) {
   } catch (error) {
     return errorResponse(error, 'שגיאה בעדכון פריט ייחוס');
   }
-}
+});
 
 // DELETE /api/settings/reference-items/[id] — removes the item, its image rows,
 // and the corresponding objects in the RU bucket; a package reference takes
 // its members (and their images) with it.
-export async function DELETE(_request: Request, { params }: Ctx) {
+export const DELETE = withPerm(ACCESS.referenceItemsSettings, async function DELETE(_request: Request, { params }: Ctx) {
   try {
     const refId = await idOf(params);
     await deleteReferenceItem(refId);
@@ -45,4 +47,4 @@ export async function DELETE(_request: Request, { params }: Ctx) {
     if (errorCode(error) === 'P2025') return NextResponse.json({ error: 'פריט הייחוס לא נמצא' }, { status: 404 });
     return errorResponse(error, 'שגיאה במחיקת פריט ייחוס');
   }
-}
+});

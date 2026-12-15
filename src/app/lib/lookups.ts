@@ -6,6 +6,8 @@ import { HttpError, errorResponse } from "@/lib/http/errors";
 import { parseDbId, readJsonObject } from "@/lib/http/request";
 import { fixSequence } from "@/app/lib/fix-sequence";
 import { NAME_TAKEN, readStaleAfterMinutes } from "@/app/lib/lookups/contract";
+import type { Permission } from "@/lib/auth/roles";
+import { withPerm } from "@/lib/auth/withAuth";
 
 /**
  * The lookup tables the pickers and the settings screens list — item types, customers, sources,
@@ -213,6 +215,8 @@ export function lookupWrites<Row>(t: {
   json: (row: Row) => Record<string, unknown>;
   sequence?: IdSequence;
   texts: { notFound: string; createFailed: string; updateFailed: string; deleteFailed: string };
+  /** Who may write the table: its settings page's permission. */
+  perm: Permission;
 }) {
   type Ctx = { params: Promise<{ id: string }> };
   const rule = (name: string) => uniqueName(t.table, name, t.duplicate);
@@ -221,7 +225,7 @@ export function lookupWrites<Row>(t: {
     if (!name) throw new HttpError(400, "Description is required");
     return name;
   };
-  return {
+  const handlers = {
     async POST(req: Request) {
       try {
         const name = await readName(req);
@@ -252,6 +256,11 @@ export function lookupWrites<Row>(t: {
         return prismaRefusal(error, { notFound: t.texts.notFound, inUse: IN_USE_TEXT }, t.texts.deleteFailed);
       }
     },
+  };
+  return {
+    POST: withPerm(t.perm, handlers.POST),
+    PUT: withPerm(t.perm, handlers.PUT),
+    DELETE: withPerm(t.perm, handlers.DELETE),
   };
 }
 

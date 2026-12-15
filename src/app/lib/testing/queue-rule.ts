@@ -8,7 +8,8 @@ import { ItemStatus } from "@/lib/item-status";
  * station whose queue an item shows up in.
  *
  *   in test (1)            at the station it is in test at
- *   queued (2)             at every station of its current step's type
+ *   queued (2)             at every non-research station of its current step's type
+ *                          (as locate.ts finds it; a research station starts research items only)
  *   in research (5)        at the research station it is at
  *   waiting for research (4)  at every research station
  *
@@ -39,7 +40,7 @@ export function listedAtStation(q: QueueRuleSql): Prisma.Sql {
     AND ${route}.finished_at IS NULL
     AND (
          (${route}.current_status = ${ItemStatus.InTest} AND ${route}.test_station_id = ${q.stationId})
-      OR (${route}.current_status = ${ItemStatus.Queued} AND ${q.currentStepTypeId} = ${q.stationTypeId})
+      OR (${q.stationIsResearch} IS NOT TRUE AND ${route}.current_status = ${ItemStatus.Queued} AND ${q.currentStepTypeId} = ${q.stationTypeId})
       OR (${q.stationIsResearch} = true AND ${route}.current_status = ${ItemStatus.InResearch} AND ${route}.test_station_id = ${q.stationId})
       OR (${q.stationIsResearch} = true AND ${route}.current_status = ${ItemStatus.AwaitResearch})
     )

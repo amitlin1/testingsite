@@ -7,7 +7,7 @@ import { popupTemplatesHref } from "@/app/lib/links";
 import { GATE_FINISH_ON_REQUIRED } from "@/app/lib/station-fields/evaluate";
 import { SUGGEST_PREFIX_DIALOG, statusA } from "@/app/lib/station-fields/labels";
 import type { Field } from "@/app/lib/station-fields/schema";
-import { FieldRow } from "@/app/testing/fields/FieldRow";
+import { FieldRow, type UploadFieldPhoto } from "@/app/testing/fields/FieldRow";
 import { focusRowAfter } from "@/app/testing/fields/FieldsBlock";
 import { SuggestionLine } from "@/app/testing/fields/SuggestionLine";
 import {
@@ -24,6 +24,11 @@ import { stationFinishLabel } from "@/app/testing/tests-popups/stationTexts";
 import type { PackageRole } from "@/app/lib/popup-templates/schema";
 import type { PopupKind } from "../../lib/editorModel";
 import "./preview.css";
+
+/** A photo added in the preview stays on screen and is stored nowhere: it settles at once with
+ *  the preview's stand-in key (as the popup-templates preview, TemplateStation), instead of
+ *  reading failed for want of somewhere to upload. */
+const previewPhoto: UploadFieldPhoto = () => Promise.resolve("preview");
 
 /**
  * "תצוגת העובד · חי" — the live worker preview beside the station field editor (route-fields spec
@@ -160,7 +165,7 @@ export function WorkerPreviewCard(p: WorkerPreviewCardProps) {
         <FieldRow
           def={it.def} draft={own(fx.drafts, id)} onChange={(patch) => fx.set(id, patch)}
           {...rowState(it.def, fx.ev, false)} variant={variant} ids={fieldRowIds(prefix, id)}
-          onFocusNext={() => focusRowAfter(rowsRef.current, id)} />
+          onFocusNext={() => focusRowAfter(rowsRef.current, id)} uploadPhoto={previewPhoto} />
       </div>
     );
   });

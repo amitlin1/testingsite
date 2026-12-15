@@ -7,6 +7,8 @@ import { assertNameFree, parseStaleAfterMinutes, prismaRefusal, requiredText } f
 import { DEFAULT_STALE_AFTER_MINUTES } from "@/lib/item-status";
 import { renameStationTypeInDrafts } from "@/app/lib/station-fields/route-steps";
 import { stationTypeName } from "../name";
+import { withPerm } from "@/lib/auth/withAuth";
+import { ACCESS } from "@/lib/auth/roles";
 
 export const runtime = "nodejs";
 
@@ -15,7 +17,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const NOT_FOUND = "Test station type not found";
 
 /** Body { test_type_desc, package_level, stale_after_minutes?, test_station_type_id? (a new id) }. */
-export async function PUT(req: Request, { params }: Ctx) {
+export const PUT = withPerm(ACCESS.testStationsSettings, async function PUT(req: Request, { params }: Ctx) {
   try {
     const oldId = parseDbId((await params).id);
     const body = await readJsonObject(req);
@@ -109,9 +111,9 @@ export async function PUT(req: Request, { params }: Ctx) {
   } catch (error) {
     return prismaRefusal(error, { notFound: NOT_FOUND }, "Failed to update test station type");
   }
-}
+});
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+export const DELETE = withPerm(ACCESS.testStationsSettings, async function DELETE(_req: Request, { params }: Ctx) {
   const { id } = await params;
   try {
     const typeId = parseDbId(id);
@@ -124,4 +126,4 @@ export async function DELETE(_req: Request, { params }: Ctx) {
       inUse: "לא ניתן למחוק כי קיימות עמדות משויכות. מחק או העבר אותן קודם.",
     }, "Failed to delete test station type");
   }
-}
+});

@@ -71,6 +71,17 @@
 .ri-station__name { font-size: var(--text-body-sm); font-weight: var(--fw-semibold); color: var(--color-ink); }
 .ri-station__count { flex: 1; font-size: var(--text-fine); color: var(--color-ink-muted-48); font-variant-numeric: tabular-nums; }
 .ri-station__note { margin: 6px 0 0; font-size: var(--text-small); color: var(--color-ink-muted-70); }
+/* The files of the last pick that were left out (not an image, or over the cap). */
+.ri-station__rejected {
+  margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r-sm);
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: var(--text-small); color: var(--color-destructive); background: var(--color-danger-bg);
+}
+.ri-station__rejected-close {
+  margin-inline-start: auto; border: 0; background: none; padding: 2px 4px; cursor: pointer;
+  font: inherit; font-weight: var(--fw-semibold); color: var(--color-ink-muted-70);
+}
+.ri-station__rejected-close:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 2px; }
 .ri-station__drop {
   margin-top: 10px;
   padding: 14px;

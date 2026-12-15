@@ -321,7 +321,8 @@ export default function ShipmentSendPopup({
                     {/* One section per source shipment; the groups match `shipments` by index (freshForm). */}
                     {shipments.map((s, i) => (
                         <div key={s.id} style={{ marginTop: "var(--space-lg)", borderTop: "1px solid var(--color-hairline)", paddingTop: "var(--space-md)" }}>
-                            <ShipmentSendLines control={control} index={i} shipment={s} sent={sentOf(i)} titled={several} />
+                            <ShipmentSendLines control={control} index={i} shipment={s} sent={sentOf(i)} titled={several}
+                                sentReady={!!sentQs[i]?.isSuccess && !sentQs[i]?.isFetching} />
                         </div>
                     ))}
 

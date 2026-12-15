@@ -273,9 +273,10 @@ export function useDashboardData(state: DashboardState): DashboardData {
   const [refreshing, setRefreshing] = React.useState(false);
   const [tick, setTick] = React.useState(0);
 
-  // Keyed by URL, not by resource name: a tab switch that leaves an endpoint's
-  // URL unchanged must keep its rows on screen rather than flash a skeleton.
-  const seen = React.useRef(new Set<string>());
+  // Which URL each resource's rows came from. A tab switch that leaves an endpoint's URL unchanged
+  // keeps its rows on screen rather than flash a skeleton; a new URL never shows another filter's
+  // rows as its own — not while it loads, and not when it fails.
+  const dataUrlOf = React.useRef<Partial<Record<ResourceKey, string>>>({});
   const abortRef = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => {
@@ -289,13 +290,12 @@ export function useDashboardData(state: DashboardState): DashboardData {
       const next: Store = {};
       for (const [key, url] of entries) {
         const existing = prev[key];
-        // First sight of this URL is the only time the body may be empty.
-        const first = !seen.current.has(url);
+        const mine = dataUrlOf.current[key] === url;
         next[key] = {
-          data: first ? null : (existing?.data ?? null),
-          error: first ? null : (existing?.error ?? null),
-          loading: first,
-          meta: existing?.meta ?? EMPTY_META,
+          data: mine ? (existing?.data ?? null) : null,
+          error: mine ? (existing?.error ?? null) : null,
+          loading: !mine,
+          meta: mine ? (existing?.meta ?? EMPTY_META) : EMPTY_META,
         };
       }
       return next;
@@ -309,26 +309,33 @@ export function useDashboardData(state: DashboardState): DashboardData {
           const res = await apiFetch(url, { signal: controller.signal });
           if (!res.ok) {
             const message = await failureMessage(res, "שגיאה בטעינת הנתונים");
-            return [key, { data: null, error: message, meta: metaOf(res) }] as const;
+            return [key, { data: null, error: message, meta: metaOf(res), url }] as const;
           }
-          seen.current.add(url);
-          return [key, { data: adapt(key, await res.json()), error: null, meta: metaOf(res) }] as const;
+          return [key, { data: adapt(key, await res.json()), error: null, meta: metaOf(res), url }] as const;
         } catch (err) {
           if ((err as Error)?.name === "AbortError") return null;
-          return [key, { data: null, error: "אין תקשורת עם שרת המדדים", meta: EMPTY_META }] as const;
+          return [key, { data: null, error: "אין תקשורת עם שרת המדדים", meta: EMPTY_META, url }] as const;
         }
       }),
     ).then((results) => {
       if (cancelled || controller.signal.aborted) return;
+      // Whose rows each resource holds after this round: a failed load keeps rows only of its own URL.
+      const keepsRows: Partial<Record<ResourceKey, boolean>> = {};
+      for (const result of results) {
+        if (!result) continue;
+        const [key, value] = result;
+        keepsRows[key] = value.data == null && dataUrlOf.current[key] === value.url;
+        if (value.data != null) dataUrlOf.current[key] = value.url;
+      }
       setStore((prev) => {
         const next: Store = { ...prev };
         for (const result of results) {
           if (!result) continue;
           const [key, value] = result;
           next[key] = {
-            // A failed refresh keeps the last good rows on screen (§11); the
+            // A failed refresh keeps the last good rows of the SAME URL on screen (§11); the
             // error rides above the card instead of replacing the page.
-            data: value.data ?? prev[key]?.data ?? null,
+            data: value.data ?? (keepsRows[key] ? (prev[key]?.data ?? null) : null),
             error: value.error,
             loading: false,
             meta: value.meta,

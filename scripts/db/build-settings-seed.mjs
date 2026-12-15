@@ -98,7 +98,7 @@ const TABLES = [
   "reference_item_images",
 ];
 
-const outDir = path.join(import.meta.dirname, "..", "deploy", "db-server", "settings-seed");
+const outDir = path.join(import.meta.dirname, "..", "..", "deploy", "db-server", "settings-seed");
 const outFile = path.join(outDir, "settings-seed.sql");
 const filesDir = path.join(outDir, "minio-files");
 

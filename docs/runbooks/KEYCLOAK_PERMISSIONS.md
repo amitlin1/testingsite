@@ -65,7 +65,7 @@
 מי שיכול להריץ docker על המכונה של Keycloak כבר שולט בו בכל מקרה. לכן הסקריפט מבקש מ-Keycloak עצמו כניסת מנהל זמנית, בעזרת הפקודה המובנית `kc.sh bootstrap-admin service` בתוך ה-container `keycloak`:
 
 - **הכניסה:** service account בשם `perm-script-<זמן>`, עם סוד אקראי. הסוד קיים רק בתהליך של ה-PowerShell, ולא נכתב לדיסק או לשורת פקודה.
-- **העבודה:** node מתוך ה-image של האפליקציה (`testingsite-next-app:latest`) רץ על הרשת של Keycloak ופונה אליו בכתובת `http://keycloak:8080/auth`. לא צריך node על המכונה.
+- **העבודה:** node מתוך ה-image של האפליקציה (`testingsite-next-app:latest`) רץ על הרשת של Keycloak ופונה אליו בכתובת `http://keycloak:8080/auth`. לא צריך node על המכונה. הסקריפט מעתיק את `keycloak-permissions.mjs` ואת `permissions.json` לתוך ה-container (`docker cp`), ולא משתף איתו את התיקייה, ולכן אפשר להריץ אותו מכל כונן, גם מ-USB.
 - **בסוף:** הכניסה הזמנית נמחקת, גם אם ההרצה נכשלה באמצע. אם תהליך נקטע לגמרי ונשארה כניסה, ההרצה הבאה מוחקת אותה.
 - **זמן:** יצירת הכניסה לוקחת כ-15 שניות. Keycloak ממשיך לעבוד כרגיל בזמן הזה.
 

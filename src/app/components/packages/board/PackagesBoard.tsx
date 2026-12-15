@@ -315,6 +315,20 @@ export default function PackagesBoard() {
             {anyFilter && <button type="button" className="pkg-link" onClick={clearFilters}>ניקוי הסינון</button>}
           </span>
         </div>
+
+        {/* The stage tabs count the open node's boxes. */}
+        <div className="pb-tabs">
+          <div role="tablist" aria-label="סינון לפי שלב" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {TABS.map((t) => (
+              <button key={t.key} type="button" role="tab" className="pb-tab"
+                aria-selected={!searching && !sentView && url.tab === t.key}
+                onClick={() => clearSearch({ tab: t.key })}>
+                {t.label}<span className="pb-tab-count">{firstLoad ? "—" : counts[t.key]}</span>
+              </button>
+            ))}
+          </div>
+          {searching && <span className="pb-note" style={{ marginInlineStart: 8 }}>החיפוש רץ על כל השלבים</span>}
+        </div>
       </div>
 
       <div className="tst-board pb-board">
@@ -329,20 +343,6 @@ export default function PackagesBoard() {
 
       <BoxNodeHead node={node} customerCode={customerCode} shipmentCode={shipmentCode} shipment={shipment}
         boxes={nodeBase.length} customers={tree.length} shipments={customer?.shipments.length ?? 0} />
-
-      {/* The stage tabs count the open node's boxes. */}
-      <div className="pb-tabs">
-        <div role="tablist" aria-label="סינון לפי שלב" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {TABS.map((t) => (
-            <button key={t.key} type="button" role="tab" className="pb-tab"
-              aria-selected={!searching && !sentView && url.tab === t.key}
-              onClick={() => clearSearch({ tab: t.key })}>
-              {t.label}<span className="pb-tab-count">{firstLoad ? "—" : counts[t.key]}</span>
-            </button>
-          ))}
-        </div>
-        {searching && <span className="pb-note" style={{ marginInlineStart: 8 }}>החיפוש רץ על כל השלבים</span>}
-      </div>
 
       {sentView && (
         <div className="pb-band" role="status">

@@ -164,11 +164,13 @@ export default function ItemFilesPanel({
           }
         },
       });
+      // The files that went are kept; each one that did not is named with its reason
+      // (the app's own reason already names the file, e.g. one over the size cap).
       const failed = results.filter((r) => r.error);
-      if (failed.length === 1) {
-        setError(`${failed[0].fileName}: ${failed[0].error}`);
-      } else if (failed.length > 1) {
-        setError(`${failed.length} קבצים לא הועלו — ${failed[0].error}`);
+      if (failed.length > 0) {
+        const reasons = failed.map((r) => (r.error!.includes(r.fileName) ? r.error! : `${r.fileName}: ${r.error}`));
+        const landed = results.length - failed.length;
+        setError((landed > 0 ? `${landed} קבצים הועלו. ` : "") + `לא הועלו: ${reasons.join(" · ")}`);
       }
       await refresh();
     } catch (e) {

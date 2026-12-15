@@ -80,8 +80,6 @@ if (-not (Test-Path $table)) {
 if (-not (Test-Path $table)) { Stop-Run "permissions.json not found (next to this file, or src\lib\auth in the repo)." }
 $table = (Resolve-Path $table).Path
 $scriptDir = (Resolve-Path $here).Path
-$tableDir = Split-Path -Parent $table
-$tableName = Split-Path -Leaf $table
 
 $mode = "check"
 if ($Apply) { $mode = "apply" }
@@ -93,6 +91,32 @@ function Invoke-Native([string]$exe, [string[]]$argList) {
     # Native output straight to the screen (not into the return value); the exit code back.
     & $exe @argList | Out-Host
     return $LASTEXITCODE
+}
+
+# Runs keycloak-permissions.mjs with node from $Image on a docker network. The two files are
+# COPIED into the container (docker create, docker cp, docker start) rather than bind-mounted:
+# docker cp reads them through this PowerShell's own file access, so the folder may be anywhere
+# - a USB stick, E:\, a network share - while a bind mount needs a drive Docker Desktop shares,
+# and from any other drive the container sees an empty folder ("Cannot find module").
+function Invoke-PermScript([string]$network, [string[]]$envNames, [string[]]$scriptArgs) {
+    $name = "perm-script-run-" + (Get-Date -Format "yyyyMMddHHmmss")
+    $create = @("create", "--name", $name, "--network", $network)
+    foreach ($e in $envNames) { $create += @("-e", $e) }
+    $create += @("--entrypoint", "node", $Image, "/kc/keycloak-permissions.mjs") + $scriptArgs + @("--table", "/kc/permissions.json")
+    docker @create | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Host "Could not create the container that runs the script." -ForegroundColor Red; return 1 }
+    try {
+        # /kc does not exist in the image: copying the folder creates it, then the table goes in it.
+        docker cp $scriptDir "${name}:/kc" | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Host "docker cp of $scriptDir failed." -ForegroundColor Red; return 1 }
+        docker cp $table "${name}:/kc/permissions.json" | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Host "docker cp of $table failed." -ForegroundColor Red; return 1 }
+        docker start -a $name | Out-Host
+        $exit = docker inspect -f "{{.State.ExitCode}}" $name
+        return [int]$exit
+    } finally {
+        docker rm -f $name 2>$null | Out-Null
+    }
 }
 
 function New-Secret {
@@ -138,11 +162,7 @@ if (-not $KeycloakUrl) {
         }
 
         $env:KC_ADMIN_CLIENT_SECRET = $env:PERM_TMP_SECRET
-        $run = @("run", "--rm", "--network", $net, "-e", "KC_ADMIN_CLIENT_SECRET",
-                 "-v", "${scriptDir}:/kc/script:ro", "-v", "${tableDir}:/kc/table:ro",
-                 "--entrypoint", "node", $Image, "/kc/script/keycloak-permissions.mjs",
-                 $mode, "--url", $url, "--client-id", $clientId, "--temp-client", "--table", "/kc/table/$tableName") + $common
-        $code = Invoke-Native "docker" $run
+        $code = Invoke-PermScript $net @("KC_ADMIN_CLIENT_SECRET") (@($mode, "--url", $url, "--client-id", $clientId, "--temp-client") + $common)
     } finally {
         Remove-Item Env:PERM_TMP_SECRET, Env:KC_ADMIN_CLIENT_SECRET -ErrorAction SilentlyContinue
     }
@@ -159,10 +179,7 @@ if (-not $KeycloakUrl) {
     try {
         $nodeArgs = @($mode, "--url", $KeycloakUrl, "--user", $AdminUser) + $common
         if ($Docker) {
-            $run = @("run", "--rm", "--network", $Network, "-e", "KC_ADMIN_PASSWORD",
-                     "-v", "${scriptDir}:/kc/script:ro", "-v", "${tableDir}:/kc/table:ro",
-                     "--entrypoint", "node", $Image, "/kc/script/keycloak-permissions.mjs") + $nodeArgs + @("--table", "/kc/table/$tableName")
-            $code = Invoke-Native "docker" $run
+            $code = Invoke-PermScript $Network @("KC_ADMIN_PASSWORD") $nodeArgs
         } else {
             if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Stop-Run "node is not installed here. Add -Docker." }
             $code = Invoke-Native "node" (@($script) + $nodeArgs + @("--table", $table))

@@ -47,7 +47,6 @@
 // (3 digits, no leading 0), which get one.
 // Station and type names are never written here: everything is read from the DB.
 
-import crypto from "node:crypto";
 import pg from "pg";
 
 // ---- args ------------------------------------------------------------------

@@ -62,6 +62,8 @@ export default function PackageEditDialog({
   const [makat, setMakat] = React.useState("");
   const [model, setModel] = React.useState("");
   const [manufacturer, setManufacturer] = React.useState("");
+  // The header fields the user has typed in since the dialog opened: a reload keeps them.
+  const [edited, setEdited] = React.useState<{ makat?: true; model?: true; manufacturer?: true }>({});
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [lastItem, setLastItem] = React.useState<PackageView["items"][number] | null>(null);
@@ -72,14 +74,19 @@ export default function PackageEditDialog({
   // A failed load leaves the add-item type list empty, with no message (P49).
   const itemTypes = useItemTypes();
 
-  // Opening, or the box reloaded from the server, seeds the form from it. Done
-  // during render.
+  // Opening seeds the whole form from the box. The box reloaded from the server (an item added
+  // or removed) refreshes only the header fields the user has not typed in, and leaves the add
+  // form and its error as they are. Done during render.
   const [seeded, setSeeded] = React.useState<{ open: boolean; pkg: PackageView | null }>({ open: false, pkg: null });
   if (seeded.open !== open || seeded.pkg !== pkg) {
+    const justOpened = open && !seeded.open;
     setSeeded({ open, pkg });
     if (open && pkg) {
-      setMakat(pkg.makat ?? ""); setModel(pkg.model ?? ""); setManufacturer(pkg.manufacturer_name ?? "");
-      setError(null); setAddOpen(false); setAdd(blankAdd(pkg));
+      const keep = justOpened ? {} : edited;
+      if (!keep.makat) setMakat(pkg.makat ?? "");
+      if (!keep.model) setModel(pkg.model ?? "");
+      if (!keep.manufacturer) setManufacturer(pkg.manufacturer_name ?? "");
+      if (justOpened) { setEdited({}); setError(null); setAddOpen(false); setAdd(blankAdd(pkg)); }
     }
   }
 
@@ -143,9 +150,9 @@ export default function PackageEditDialog({
             <Field label="מסלול המארז" value={`מסלול ${pkg.route_number ?? DEFAULT_ROUTE_NUMBER}`} locked hint="נקבע בקליטה" weight={600} />
             <Field label="לקוח" value={pkg.customer_code ?? ""} locked hint="נקבע במשלוח" weight={600} />
             <Field label="משלוח" value={pkg.shipment_code ?? String(pkg.shipment_id)} locked weight={600} />
-            <Field label="מק״ט" value={makat} onChange={setMakat} code />
-            <Field label="דגם" value={model} onChange={setModel} hint="אופציונלי" />
-            <Field label="יצרן" value={manufacturer} onChange={setManufacturer} hint="אופציונלי" />
+            <Field label="מק״ט" value={makat} onChange={(v) => { setMakat(v); setEdited((e) => ({ ...e, makat: true })); }} code />
+            <Field label="דגם" value={model} onChange={(v) => { setModel(v); setEdited((e) => ({ ...e, model: true })); }} hint="אופציונלי" />
+            <Field label="יצרן" value={manufacturer} onChange={(v) => { setManufacturer(v); setEdited((e) => ({ ...e, manufacturer: true })); }} hint="אופציונלי" />
           </div>
 
           <div style={{ display: "flex", gap: 12, alignItems: "flex-start", background: "var(--color-canvas-parchment)", borderRadius: 12, padding: "14px 16px", marginTop: 20 }}>

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { actingWorkerId } from '@/lib/auth/acting-worker';
 import { prisma } from "@/lib/db";
 import { registerFileObject } from '@/lib/file-registry';
 import { MAX_UPLOAD_BATCH } from '@/lib/directUpload/shared';
@@ -49,7 +50,7 @@ export async function POST(
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const workerId = uploadedByOf(body.worker_id);
+    const workerId = await actingWorkerId(uploadedByOf(body.worker_id));
     const replaced = body.replaced === true;
 
     const { status, body: result } = await confirmUploads(parsed.entries, {

@@ -5,6 +5,9 @@ import { MAX_FILE_SIZE, confirmUploads, parseConfirmEntries } from '@/lib/direct
 import { readJsonObject } from '@/lib/http/request';
 import { FileManagerKeys } from '@/lib/storage/keys';
 import { errorResponse } from '@/lib/http/errors';
+import { assertManagerPath } from '@/lib/storage/file-manager';
+import { withPerm } from '@/lib/auth/withAuth';
+import { ACCESS } from '@/lib/auth/roles';
 
 export const runtime = 'nodejs';
 
@@ -18,13 +21,14 @@ export const runtime = 'nodejs';
  * within the size cap. Registered as entity_type='file_manager'.
  */
 
-export async function POST(request: Request) {
+export const POST = withPerm(ACCESS.files, async function POST(request: Request) {
   try {
     const body = await readJsonObject(request, 'גוף הבקשה אינו JSON תקין');
     const folder = FileManagerKeys.normalizeFolder(body.path);
     if (!folder.ok) {
       return NextResponse.json({ error: folder.error }, { status: 400 });
     }
+    assertManagerPath(folder.path);
     const parsed = parseConfirmEntries(body.uploads, MAX_UPLOAD_BATCH);
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -52,4 +56,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return errorResponse(error, 'שגיאה באימות ההעלאה');
   }
-}
+});

@@ -142,11 +142,15 @@ export function nearestNode(tree: readonly CustomerBranch[], node: QueueNode): Q
   return { kind: "all" };
 }
 
+/** The row (or box) sits under the node: the whole queue, its customer, or its shipment. */
+export function inNode(it: Pick<QueueRow, "customer_id" | "shipment_id">, node: QueueNode): boolean {
+  if (node.kind === "all") return true;
+  return customerKeyOf(it) === node.customer && (node.kind === "customer" || shipmentKeyOf(it) === node.shipment);
+}
+
 /** The node's rows, in queue order: waiting first (the longest wait first), then in test. */
 export function rowsOfNode(items: readonly QueueRow[], node: QueueNode): QueueRow[] {
-  const mine = node.kind === "all"
-    ? items
-    : items.filter((it) => customerKeyOf(it) === node.customer && (node.kind === "customer" || shipmentKeyOf(it) === node.shipment));
+  const mine = node.kind === "all" ? items : items.filter((it) => inNode(it, node));
   return orderQueue(mine, { searching: true, highlightedItemId: null }).orderedItems;
 }
 

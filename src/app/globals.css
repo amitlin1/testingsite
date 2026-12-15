@@ -3,6 +3,14 @@
 @import "../components/ui/ui.css";
 @import "../styles/command-palette.css";
 
+/* The one page column every screen sits in (settings, boards, files, history):
+   94% of the frame, centred; the full width on a phone. Containers that use it
+   set box-sizing: border-box so their padding stays inside it. */
+:root { --page-width: 94%; }
+@media (max-width: 640px) {
+  :root { --page-width: 100%; }
+}
+
 html,
 body {
   overflow-x: hidden;

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ledgerWrite } from "@/app/lib/metrics/ledger/schema-gate";
-import { parseActor } from "@/app/lib/testing/actor";
+import { requestActor } from "@/app/lib/testing/session-actor";
 import type { ReleaseTestAnswer } from "@/app/lib/testing/contract";
 import { releaseTest } from "@/app/lib/testing/start-release";
 import { HttpError } from "@/lib/http/errors";
@@ -18,7 +18,7 @@ export function POST(req: Request) {
     const itemId = parseItemId(body.itemId);
     const stationId = parseDbId(body.stationId);
     if (itemId == null || stationId == null) throw new HttpError(400, "itemId and stationId are required");
-    await releaseTest({ itemId, stationId, actor: parseActor(body, "startRelease") });
+    await releaseTest({ itemId, stationId, actor: await requestActor(body, "startRelease") });
     return NextResponse.json({ ok: true } satisfies ReleaseTestAnswer);
   });
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { actingWorkerId } from '@/lib/auth/acting-worker';
 import { prisma } from "@/lib/db";
 import { statObject } from '@/lib/storage';
 import { registerPendingFileObject } from '@/lib/file-registry';
@@ -67,7 +68,7 @@ export async function POST(
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const workerId = uploadedByOf(body.worker_id);
+    const workerId = await actingWorkerId(uploadedByOf(body.worker_id));
 
     // A replace re-signs an existing key; no new registry row.
     if (typeof body.replace_key === 'string' && body.replace_key !== '') {

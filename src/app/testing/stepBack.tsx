@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { Undo2 } from "lucide-react";
-import { Typography, Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField } from "@/components/ui";
+import { Alert, Typography, Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField } from "@/components/ui";
 import { ArrowBack as ArrowBackIcon, CheckCircleOutline as CheckCircleOutlineIcon, Undo as UndoIcon } from "@/components/ui/icons";
 import type { PackageItemView } from "@/app/lib/packages/contract";
 import { NO_SERVER_TEXT, failureText } from "@/app/components/failureText";
@@ -83,10 +83,9 @@ export async function postStepBack(req: StepBackRequest, reason: string, actor: 
 }
 
 /** The queue card's and the box's "חזרה לבדיקה הקודמת": a question, then where the item went. */
-export function useStepBack({ actor, onRefresh, onError, onClosingStopped }: {
+export function useStepBack({ actor, onRefresh, onClosingStopped }: {
   actor: Actor;
   onRefresh: () => void;
-  onError: (message: string) => void;
   /** The server stopped the box's closing (asked from its wizard) and put the box and its items
    *  back to waiting. */
   onClosingStopped: () => void;
@@ -94,17 +93,21 @@ export function useStepBack({ actor, onRefresh, onError, onClosingStopped }: {
   const [req, setReqState] = React.useState<StepBackRequest | null>(null);
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  // A refusal stays in the question, beside the reason the worker typed (so it is never retyped).
+  const [error, setError] = React.useState<string | null>(null);
   // Every question starts with an empty reason.
-  const setReq = (r: StepBackRequest | null) => { setReqState(r); setReason(""); };
+  const setReq = (r: StepBackRequest | null) => { setReqState(r); setReason(""); setError(null); };
   const [steppedBack, setSteppedBack] = React.useState<{ stationName: string; routeStep: number } | null>(null);
 
   const confirm = async () => {
     if (!req || busy || !reason.trim()) return;
     setBusy(true);
+    setError(null);
     const out = await postStepBack(req, reason, actor, onRefresh);
     setBusy(false);
+    // A failure keeps the question open with its reason: try again, or cancel.
+    if (!out.ok) { setError(out.error); return; }
     setReq(null);
-    if (!out.ok) { onError(out.error); return; }
     if (out.closingStopped) onClosingStopped();
     setSteppedBack({ stationName: out.stationName, routeStep: out.routeStep });
   };
@@ -113,7 +116,7 @@ export function useStepBack({ actor, onRefresh, onError, onClosingStopped }: {
     /** Ask about a request one of queueModel's step-back rules gave. */
     ask: (r: StepBackRequest) => setReq(r),
     open: req != null || steppedBack != null,
-    dialogs: { req, setReq, reason, setReason, busy, confirm, steppedBack, setSteppedBack },
+    dialogs: { req, setReq, reason, setReason, busy, error, confirm, steppedBack, setSteppedBack },
   };
 }
 
@@ -145,7 +148,7 @@ export function SteppedBackPlace({ stationName, routeStep }: { stationName?: str
 
 /** The question and the answer. */
 export function StepBackDialogs({ dialogs }: { dialogs: ReturnType<typeof useStepBack>["dialogs"] }) {
-  const { req, setReq, reason, setReason, busy, confirm, steppedBack, setSteppedBack } = dialogs;
+  const { req, setReq, reason, setReason, busy, error, confirm, steppedBack, setSteppedBack } = dialogs;
   const cancel = () => { if (!busy) setReq(null); };
   return (
     <>
@@ -165,6 +168,7 @@ export function StepBackDialogs({ dialogs }: { dialogs: ReturnType<typeof useSte
             <Box sx={{ mt: "14px" }}>
                 <StepBackReasonField value={reason} onChange={setReason} disabled={busy} onSubmit={confirm} />
             </Box>
+            {error && <Alert severity="error" sx={{ mt: "12px" }}>{error}</Alert>}
         </DialogContent>
         <DialogActions>
             <Button variant="outlined" onClick={cancel} disabled={busy}>ביטול</Button>

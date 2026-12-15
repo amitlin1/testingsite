@@ -16,6 +16,7 @@ import { ItemStatus } from "@/lib/item-status";
 import { eventKeyOf } from "@/app/lib/metrics/ledger/record";
 import type { ResultAnswer, ReleaseTestAnswer, StartTestAnswer } from "@/app/lib/testing/contract";
 import { LEDGER_TRUNCATE_LOCK } from "./ledger-lock";
+import { isSessionStubbed, stubSession } from "@/lib/auth/testing";
 
 // pg hands bigint (OID 20) and numeric (1700) back as strings by default.
 // Every ledger id and duration in this suite fits comfortably in a JS number,
@@ -149,7 +150,17 @@ export async function one<T = Record<string, unknown>>(sql: string, params: unkn
   return rows[0];
 }
 
+/** The session a suite that stubs none gets: a manager, as the permission-gated routes it drives
+ *  (the settings writes, the file manager) need one. A suite that tests the gates stubs its own
+ *  before setup(). */
+const HARNESS_SESSION = {
+  user: { name: "harness", preferredUsername: "harness", displayName: "harness", employeeNumber: null },
+  roles: ["manager"],
+  expires: new Date(Date.now() + 86_400_000).toISOString(),
+};
+
 export async function setup(): Promise<void> {
+  if (!isSessionStubbed()) stubSession(() => HARNESS_SESSION);
   // MUST precede the dynamic imports below: src/lib/db.ts builds its
   // Pool from process.env.DATABASE_URL at module-evaluation time, and the route
   // modules import it transitively.

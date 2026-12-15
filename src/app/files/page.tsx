@@ -42,11 +42,16 @@ import { FileIcon } from "@/app/components/files/FileIcon";
 import { fileDownloadUrl, formatFileSize } from "@/lib/file-types";
 import { FileManagerKeys } from "@/lib/storage/keys";
 import type { FileItem } from "@/lib/storage/contract";
-import { getArray, sendJson } from "@/lib/api/client";
+import { ApiError, getArray, sendJson } from "@/lib/api/client";
 import { mapWithConcurrency } from "@/lib/async";
 import { uploadFileManagerFile } from "@/lib/api/direct-upload";
 import { failureText } from "@/app/components/failureText";
 import "./files.css";
+
+/** A protected folder's refusal (the app's own folders, 403 APP_MANAGED_FOLDER) says why in
+ *  the server's words; any other failure keeps the action's own text. */
+const refusalText = (e: unknown, fallback: string): string =>
+  e instanceof ApiError && e.body.code === "APP_MANAGED_FOLDER" ? e.message : fallback;
 
 /** Date and time as the browser's locale and time zone print them. */
 function formatDate(iso: string): string {
@@ -64,6 +69,8 @@ interface UploadFileState {
   progress: number;
   status: "pending" | "uploading" | "done" | "error";
   error?: string;
+  /** The name it was saved under, when the folder already had one like it. */
+  savedAs?: string;
 }
 
 /** The folder's entries, or null when they could not be read. */
@@ -160,13 +167,15 @@ export default function FilesPage() {
       // real transfer. A few at a time so a big drop does not open dozens of
       // connections at once. presign/confirm go through apiFetch, so an expired
       // session is refreshed like everywhere else.
+      // A name already taken in the folder (or by an upload still on its way)
+      // is saved as "name (1).ext"; the app picks it and says so.
       void mapWithConcurrency(selectedFiles, 3, async (file, index) => {
         patch(index, { status: "uploading" });
         try {
-          await uploadFileManagerFile(currentPath, file, (loaded, total) =>
+          const savedAs = await uploadFileManagerFile(currentPath, file, (loaded, total) =>
             patch(index, { progress: total > 0 ? Math.round((loaded / total) * 100) : 0 }),
           );
-          patch(index, { progress: 100, status: "done" });
+          patch(index, { progress: 100, status: "done", savedAs: savedAs !== file.name ? savedAs : undefined });
         } catch (e) {
           patch(index, {
             status: "error",
@@ -235,8 +244,8 @@ export default function FilesPage() {
       await sendJson("/api/files", "DELETE", { paths: [deleteTarget.fullPath] });
       toast.show("הפריט נמחק בהצלחה", "success");
       fetchFiles();
-    } catch {
-      toast.show("שגיאה במחיקת הפריט", "error");
+    } catch (e) {
+      toast.show(refusalText(e, "שגיאה במחיקת הפריט"), "error");
     } finally {
       setActionLoading(false);
       setDeleteOpen(false);
@@ -253,8 +262,8 @@ export default function FilesPage() {
       await sendJson("/api/files", "PATCH", { oldPath: fullPath, newPath });
       toast.show("שם הפריט שונה בהצלחה", "success");
       fetchFiles();
-    } catch {
-      toast.show("שגיאה בשינוי שם", "error");
+    } catch (e) {
+      toast.show(refusalText(e, "שגיאה בשינוי שם"), "error");
     } finally {
       setActionLoading(false);
       setRenameOpen(false);
@@ -270,8 +279,8 @@ export default function FilesPage() {
       await sendJson("/api/files/folder", "POST", { path: currentPath + newFolderName.trim() + "/" });
       toast.show("התיקייה נוצרה בהצלחה", "success");
       fetchFiles();
-    } catch {
-      toast.show("שגיאה ביצירת תיקייה", "error");
+    } catch (e) {
+      toast.show(refusalText(e, "שגיאה ביצירת תיקייה"), "error");
     } finally {
       setActionLoading(false);
       setNewFolderOpen(false);
@@ -563,6 +572,9 @@ export default function FilesPage() {
                     <FileIcon name={f.file.name} sx={{ fontSize: 18 }} />
                     <span style={{ fontSize: "var(--text-body-sm)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {f.file.name}
+                      {f.savedAs && (
+                        <span style={{ color: "var(--color-ink-muted-48)" }}> · כבר יש קובץ בשם הזה, נשמר בשם {f.savedAs}</span>
+                      )}
                     </span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>

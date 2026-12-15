@@ -23,7 +23,7 @@ import { useActiveWorker } from "./useActiveWorker";
 import { useStationQueue } from "./queue/useStationQueue";
 import { boxItemStepBack, filterQueue, queueItemStepBack, queueRowOfCode, queueSummary, type StepBackRequest } from "./queue/queueModel";
 import {
-  buildTree, customerLabel, nearestNode, nextToStart, nodeOf, rowsOfNode, shipmentKeyOf, shipmentLabel, shipmentNodeOf, urlOfNode,
+  buildTree, customerLabel, inNode, nearestNode, nextToStart, nodeOf, rowsOfNode, shipmentKeyOf, shipmentLabel, shipmentNodeOf, urlOfNode,
   type CustomerBranch, type QueueNode, type ShipmentBranch, type TreeSort,
 } from "./queue/treeModel";
 import QueueTree from "./queue/QueueTree";
@@ -83,6 +83,8 @@ function TestingPageView() {
   const tree = React.useMemo(() => buildTree(searched, queue.shipmentProgress, sort), [searched, queue.shipmentProgress, sort]);
   const node: QueueNode = focusItem ? shipmentNodeOf(focusItem) : nearestNode(tree, nodeOf(url.customer, url.shipment));
   const rows = React.useMemo(() => rowsOfNode(searched, node), [searched, node]);
+  // The boxes held before this (closing) station, of the open node only.
+  const blockedHere = React.useMemo(() => queue.blockedPackages.filter((p) => inNode(p, node)), [queue.blockedPackages, node]);
   // Station numbers, so from the whole queue.
   const summary = React.useMemo(() => queueSummary(items), [items]);
 
@@ -90,7 +92,7 @@ function TestingPageView() {
   const [startError, setStartError] = React.useState<string | null>(null);
 
   const win = useTestWindow({ station, stationType, actor, canStepBack, onRefresh: queue.refresh, onStartError: setStartError });
-  const stepBack = useStepBack({ actor, onRefresh: queue.refresh, onError: setStartError, onClosingStopped: win.closingStopped });
+  const stepBack = useStepBack({ actor, onRefresh: queue.refresh, onClosingStopped: win.closingStopped });
   const askOf = (req: StepBackRequest | null) => (req ? () => stepBack.ask(req) : null);
   // "החזר" on a box item: from the closing queue card, and from inside the closing wizard.
   const boxQueueStepBack = (box: QueueRow) => (it: PackageItemView) => askOf(boxItemStepBack(it, canStepBack, { box }));
@@ -330,7 +332,7 @@ function TestingPageView() {
                         startingNext={next != null && win.starting === next.item_id}
                       />
 
-                      {packageLevel && queue.blockedPackages.length > 0 && <BlockedPackagesBanner packages={queue.blockedPackages} />}
+                      {packageLevel && blockedHere.length > 0 && <BlockedPackagesBanner packages={blockedHere} />}
 
                       {rows.length === 0 ? (
                         items.length === 0 ? (

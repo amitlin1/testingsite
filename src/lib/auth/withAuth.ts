@@ -36,6 +36,27 @@ export interface WithAuthOptions {
   perm?: Permission;
 }
 
+/**
+ * Gates an existing route handler on a permission and keeps its own signature (Next's
+ * `(req, { params })`, params still a promise), for handlers written before withAuth or built by a
+ * factory (lookupWrites). With several permissions any one of them is enough: an endpoint two
+ * settings pages write through (item types: the item-types page and the packages page).
+ * 401 / 403 exactly as withAuth answers them.
+ */
+export function withPerm<R extends Request, A extends unknown[]>(
+  perm: Permission | readonly Permission[],
+  handler: (req: R, ...rest: A) => Promise<Response>,
+) {
+  const perms: readonly Permission[] = Array.isArray(perm) ? perm : [perm as Permission];
+  if (perms.length === 0) throw new Error("withPerm: at least one permission");
+  return async (req: R, ...rest: A): Promise<Response> => {
+    const session = await currentSession();
+    if (!isLiveSession(session)) return unauthorized();
+    if (!perms.some((p) => can(session.roles, p))) return forbidden(perms[0]);
+    return handler(req, ...rest);
+  };
+}
+
 export function withAuth<P extends RouteParams = Record<string, never>>(
   handler: (req: NextRequest, ctx: WithAuthCtx<P>) => Promise<Response>,
   options: WithAuthOptions = {},
