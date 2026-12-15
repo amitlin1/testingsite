@@ -175,13 +175,13 @@ export default function SummaryScreen() {
 
             <div className="sum-row sum-row--period" aria-busy={stale} style={{ opacity: stale && data ? 0.55 : 1, transition: "opacity .2s" }}>
               <Card size="count" icon={Truck} title="משלוחים">
-                <Metric value={<Count value={p?.shipmentsIn} />} label="נכנסו" />
-                <Metric value={<Count value={p?.shipmentsOut} />} label="יצאו" />
+                <Metric value={<Count value={p?.shipmentsIn} />} label="נקלטו" />
+                <Metric value={<Count value={p?.shipmentsOut} />} label="נופקו" />
               </Card>
 
               <Card size="count" icon={Package} title="מארזים">
-                <Metric value={<Count value={p?.boxesIn} />} label="נכנסו" />
-                <Metric value={<Count value={p?.boxesOut} />} label="יצאו" />
+                <Metric value={<Count value={p?.boxesIn} />} label="נקלטו" />
+                <Metric value={<Count value={p?.boxesOut} />} label="נופקו" />
               </Card>
 
               <Card
