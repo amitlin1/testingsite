@@ -33,6 +33,8 @@ export const GET = metricsRoute("window", "Failed to fetch the dashboard summary
       itemsUndecided: p.items_undecided,
       passPct: pct(p.items_passed, judged),
       failPct: pct(p.items_failed, judged),
+      testsDone: p.tests_done,
+      testsFailed: p.tests_failed,
       boxesFinished: p.boxes_finished,
       boxesTimed: p.boxes_timed,
       routeTime: { wall: p.route_wall_s, work: p.route_work_s },

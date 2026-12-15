@@ -1,9 +1,9 @@
 // The summary screen's windows and number shapes. Pure, so the tests and the
 // server agree on what "השבוע" means without a browser.
 //
-// The presets are CALENDAR periods ending today — the week from Sunday, the
-// month from the 1st, the quarter from its first day — not rolling 7/30-day
-// windows: a manager asking "how was this month" means the month.
+// The week and the quarter are CALENDAR periods ending today — the week from
+// Sunday, the quarter from its first day. "החודש" is the last 30 days, today
+// included (Amit, 2026-12-07): a month back, not from the 1st.
 
 import { addDays, weekdayOf, type CivilDate } from "@/lib/time/civil";
 
@@ -30,8 +30,8 @@ export function presetRange(preset: SummaryPreset, today: CivilDate, custom?: Pa
   }
   if (preset === "today") return { from: today, to: today };
   if (preset === "week") return { from: addDays(today, -weekdayOf(today)), to: today };
+  if (preset === "month") return { from: addDays(today, -29), to: today };
   const [y, m] = today.split("-");
-  if (preset === "month") return { from: `${y}-${m}-01`, to: today };
   const quarterMonth = Math.floor((Number(m) - 1) / 3) * 3 + 1;
   return { from: `${y}-${String(quarterMonth).padStart(2, "0")}-01`, to: today };
 }

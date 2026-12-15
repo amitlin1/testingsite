@@ -14,6 +14,10 @@
 //                  as soon as any step failed, passed when every decided step
 //                  passed. A run with no decided step has no verdict and is
 //                  counted apart, never folded into either side.
+//   tests          every test result with a verdict (passed IS NOT NULL) WRITTEN
+//                  in the window, on an item or on a box — by the day of the
+//                  test itself, whenever its shipment arrived or its route
+//                  closes. Failed = passed is false.
 //   route time     per BOX whose run closed in the window, opened_at → closed_at
 //                  on both clocks (§5.0(10)), averaged over the SAME runs: a run
 //                  outside the work calendar's horizon has no work figure, and
@@ -77,6 +81,12 @@ WITH ship AS (
          count(*) FILTER (WHERE failed = 0 AND decided > 0) AS items_passed,
          count(*) FILTER (WHERE decided = 0)                AS items_undecided
   FROM verdict
+), tests AS (
+  SELECT count(*)                              AS tests_done,
+         count(*) FILTER (WHERE NOT tr.passed) AS tests_failed
+  FROM test_results tr
+  WHERE tr.passed IS NOT NULL
+    AND business_date(tr.created_at) BETWEEN $1::date AND $2::date
 ), box_time AS (
   SELECT count(*)                                          AS boxes_finished,
          count(x.work_s)                                   AS boxes_timed,
@@ -91,7 +101,7 @@ WITH ship AS (
       AND business_date(rr.closed_at) BETWEEN $1::date AND $2::date
   ) x
 )
-SELECT * FROM ship, box_in, box_out, quality, box_time`;
+SELECT * FROM ship, box_in, box_out, quality, tests, box_time`;
   return { sql, params: [from, to] };
 }
 
@@ -103,6 +113,8 @@ export interface SummaryPeriodRow {
   items_passed: number;
   items_failed: number;
   items_undecided: number;
+  tests_done: number;
+  tests_failed: number;
   boxes_finished: number;
   boxes_timed: number;
   route_wall_s: number | null;
@@ -119,6 +131,8 @@ export async function summaryPeriod(client: MetricsClient, from: BusinessDay, to
     items_passed: cnt(r.items_passed),
     items_failed: cnt(r.items_failed),
     items_undecided: cnt(r.items_undecided),
+    tests_done: cnt(r.tests_done),
+    tests_failed: cnt(r.tests_failed),
     boxes_finished: cnt(r.boxes_finished),
     boxes_timed: cnt(r.boxes_timed),
     route_wall_s: num(r.route_wall_s),

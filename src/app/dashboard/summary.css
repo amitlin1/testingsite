@@ -137,7 +137,7 @@
 }
 
 /* Cards share a row by what they hold, measured in u: two short counts (29u),
-   two percentages (36u), two durations (58u); in the black band two counts
+   a pie with two percentages (54u, the tests card too); in the black band two counts
    with a long label (39u) and five counts (89u). Basis 0, so the shares are
    exact and the row never wraps in the wide layout. */
 .sum-row { display: flex; gap: calc(var(--u) * 2); }
@@ -156,8 +156,7 @@
 }
 .sum-band--now .sum-card { background: var(--color-surface-tile-1); border-color: transparent; }
 .sum-card--count { --share: 29; }
-.sum-card--pct { --share: 36; }
-.sum-card--time { --share: 58; }
+.sum-card--pie { --share: 54; }
 .sum-card--ship { --share: 39; }
 .sum-card--items { --share: 89; }
 
@@ -209,6 +208,20 @@
 }
 
 .sum-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--color-primary-on-dark); }
+.sum-dot--ok { background: var(--color-success-ink); }
+.sum-dot--bad { background: var(--color-destructive); }
+
+/* The anomalies pie: as tall as the number + label beside it, so the card keeps its height. */
+.sum-pie {
+  flex: none;
+  align-self: center;
+  width: clamp(40px, calc(var(--u) * 10), 96px);
+  aspect-ratio: 1;
+  border-radius: var(--r-pill);
+  background: conic-gradient(var(--color-destructive) 0 var(--fail), var(--color-success-ink) 0);
+}
+.sum-pie--empty { background: var(--color-hairline); }
+
 .sum-vrule { flex: none; width: 1px; align-self: stretch; background: var(--color-nav-divider); }
 
 .sum-link { display: inline-flex; align-items: center; min-height: 32px; color: var(--color-primary-on-dark); text-decoration: none; }
@@ -237,8 +250,7 @@
   .sum-page { --u: min(1.4cqw, 7px); }
   .sum-band { flex: none; }
   .sum-band--now { flex: 1 0 auto; }
-  .sum-row--period .sum-card--pct,
-  .sum-row--period .sum-card--time { grid-column: 1 / -1; }
+  .sum-row--period .sum-card--pie { grid-column: 1 / -1; }
   .sum-row--now { flex-direction: column; }
   .sum-row--now .sum-card { flex: none; }
   .sum-metrics--spread { flex-wrap: wrap; row-gap: calc(var(--u) * 2); }

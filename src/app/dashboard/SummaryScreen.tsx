@@ -1,7 +1,7 @@
 "use client";
 
 // The managers' summary (/dashboard): the whole picture in numbers, one screen,
-// no charts. The top band answers "what happened in the window"; the black band
+// one small pie. The top band answers "what happened in the window"; the black band
 // answers "what is on the floor now" and ignores the window. Every number's
 // definition is in lib/metrics/read/summary.ts; this file only lays them out.
 //
@@ -10,20 +10,17 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CircleCheck, Layers, Package, Timer, Truck, type LucideIcon } from "lucide-react";
+import { CircleCheck, ClipboardCheck, Layers, Package, Truck, type LucideIcon } from "lucide-react";
 
-import { ClockInfoIcon } from "@/app/components/ClockInfo/ClockInfo";
 import { DatePicker } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
 import { useNow } from "@/lib/hooks/useNow";
 import { localCivilDate } from "@/lib/time/civil";
 import { METRICS_HEADER, type SummaryWire } from "@/app/lib/dashboard/contract";
-import type { ClockMetricKey } from "@/app/lib/dashboard/work-clock";
 import { EM_DASH, formatClock, formatCount } from "./tests/_lib/format";
 import {
   SUMMARY_PRESETS,
   SUMMARY_PRESET_LABEL,
-  durationParts,
   formatCivilRange,
   presetRange,
   type CivilRange,
@@ -118,6 +115,8 @@ export default function SummaryScreen() {
 
   const shown = (!stale && loaded?.served) || range;
   const judged = p ? p.itemsPassed + p.itemsFailed : null;
+  const testsFailPct = p && p.testsDone > 0 ? Math.round((1000 * p.testsFailed) / p.testsDone) / 10 : null;
+  const testsPassPct = testsFailPct === null ? null : Math.round(10 * (100 - testsFailPct)) / 10;
 
   return (
     // sum-root is the size container every length on the page is measured
@@ -130,7 +129,7 @@ export default function SummaryScreen() {
           <div className="sum-wrap">
             <div className="sum-head">
               <div className="sum-head__text">
-                <h2 id="sum-period-title" className="sum-title">מה עבר במעבדה בתקופה שבחרת.</h2>
+                <h2 id="sum-period-title" className="sum-title">תמונת מצב בתקופה הנבחרת</h2>
                 <p className="sum-sub">המספרים בחלק הזה משתנים לפי הטווח שנבחר.</p>
               </div>
               <div className="sum-head__side">
@@ -186,42 +185,33 @@ export default function SummaryScreen() {
               </Card>
 
               <Card
-                size="pct"
+                size="pie"
+                icon={ClipboardCheck}
+                title="בדיקות"
+                foot={p ? `מתוך ${formatCount(p.testsDone)} בדיקות עם תוצאה שנרשמו בטווח` : " "}
+              >
+                <Pie failPct={testsFailPct} />
+                <Metric value={<Percent value={testsPassPct} />} label="ללא אנומליות" swatch="ok" />
+                <Metric value={<Percent value={testsFailPct} />} label="קיים אנומליות" swatch="bad" />
+              </Card>
+
+              <Card
+                size="pie"
                 icon={CircleCheck}
-                title="תקינות"
+                title="אנומליות לפי פריטים"
                 foot={
                   !p || judged === null
                     ? " "
                     : judged === 0
                       ? "אין פריטים שסיימו בדיקה בטווח"
-                      : `מתוך ${formatCount(judged)} פריטים שסיימו בדיקה${
+                      : `${formatCount(p.itemsFailed)} פריטים עם אנומליות מתוך ${formatCount(judged)} שסיימו בדיקה${
                           p.itemsUndecided > 0 ? ` · ${formatCount(p.itemsUndecided)} בלי תוצאה` : ""
                         }`
                 }
               >
-                <Metric value={<Percent value={p?.passPct} />} label="תקינים" />
-                <Metric value={<Percent value={p?.failPct} />} label="לא תקינים" />
-              </Card>
-
-              <Card
-                size="time"
-                icon={Timer}
-                title="זמן מסלול למארז"
-                info="boxRoute"
-                foot={
-                  !p
-                    ? " "
-                    : p.boxesFinished === 0
-                      ? "אין מארזים שסיימו מסלול בטווח"
-                      : `ממוצע למארז מעמדה 1 ועד סוף המסלול · ${formatCount(p.boxesTimed)} מארזים${
-                          p.boxesFinished > p.boxesTimed
-                            ? ` · ${formatCount(p.boxesFinished - p.boxesTimed)} מחוץ ללוח שעות העבודה`
-                            : ""
-                        }`
-                }
-              >
-                <Metric value={<Duration seconds={p?.routeTime.wall} largest="day" />} label="ברוטו · כל השעות" />
-                <Metric value={<Duration seconds={p?.routeTime.work} largest="hour" />} label="נטו · שעות עבודה בלבד" />
+                <Pie failPct={p?.failPct} />
+                <Metric value={<Percent value={p?.passPct} />} label="ללא אנומליות" swatch="ok" />
+                <Metric value={<Percent value={p?.failPct} />} label="קיים אנומליות" swatch="bad" />
               </Card>
             </div>
           </div>
@@ -231,7 +221,7 @@ export default function SummaryScreen() {
           <div className="sum-wrap">
             <div className="sum-head">
               <div className="sum-head__text">
-                <h2 id="sum-now-title" className="sum-title">מה נמצא במעבדה עכשיו.</h2>
+                <h2 id="sum-now-title" className="sum-title">תמונת מצב נוכחית</h2>
                 <p className="sum-sub">מצב נוכחי. לא מושפע מבחירת הטווח.</p>
               </div>
               <div className="sum-head__side sum-head__side--row">
@@ -273,16 +263,13 @@ function Card({
   size,
   icon: Icon,
   title,
-  info,
   foot,
   spread = false,
   children,
 }: {
-  size: "count" | "pct" | "time" | "ship" | "items";
+  size: "count" | "pie" | "ship" | "items";
   icon: LucideIcon;
   title: string;
-  /** The ⓘ that opens the ברוטו / נטו panel on this card's metric. */
-  info?: ClockMetricKey;
   foot?: string;
   /** Metrics at their own width, wrapping (the black band), rather than equal halves. */
   spread?: boolean;
@@ -293,7 +280,6 @@ function Card({
       <div className="sum-card__head">
         <Icon size={24} strokeWidth={1.75} aria-hidden />
         <h3 className="sum-card__title">{title}</h3>
-        {info && <ClockInfoIcon metric={info} />}
       </div>
       <div className={spread ? "sum-metrics sum-metrics--spread" : "sum-metrics"}>{children}</div>
       {foot !== undefined && <p className="sum-card__foot">{foot}</p>}
@@ -306,18 +292,22 @@ function Metric({
   label,
   active = false,
   muted = false,
+  swatch,
 }: {
   value: React.ReactNode;
   label: string;
   /** "In work": the blue dot, the one live state on the board. */
   active?: boolean;
   muted?: boolean;
+  /** The pie slice this number is: its colour, beside the label. */
+  swatch?: "ok" | "bad";
 }) {
   return (
     <div className="sum-metric">
       {value}
       <div className={muted || active ? "sum-label sum-label--muted" : "sum-label"}>
         {active && <span className="sum-dot" aria-hidden />}
+        {swatch && <span className={`sum-dot sum-dot--${swatch}`} aria-hidden />}
         {label}
       </div>
     </div>
@@ -338,17 +328,14 @@ function Percent({ value }: { value: number | null | undefined }) {
   );
 }
 
-function Duration({ seconds, largest }: { seconds: number | null | undefined; largest: "day" | "hour" }) {
-  const parts = durationParts(seconds, largest);
-  if (!parts) return <div className="sum-num">{EM_DASH}</div>;
+/** Two slices, drawn in CSS: the failed share from 12 o'clock, the rest passed. No verdicts: an empty ring. */
+function Pie({ failPct }: { failPct: number | null | undefined }) {
+  const empty = failPct === null || failPct === undefined;
   return (
-    <div className="sum-num">
-      {parts.map((part) => (
-        <React.Fragment key={part.unit}>
-          {part.n}
-          <span className="sum-unit">{part.unit}</span>
-        </React.Fragment>
-      ))}
-    </div>
+    <div
+      className={empty ? "sum-pie sum-pie--empty" : "sum-pie"}
+      style={empty ? undefined : ({ "--fail": `${failPct}%` } as React.CSSProperties)}
+      aria-hidden
+    />
   );
 }

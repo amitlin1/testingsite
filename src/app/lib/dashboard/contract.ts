@@ -398,6 +398,9 @@ export interface SummaryWire {
     /** One decimal, over passed + failed; null when no item has a verdict. */
     passPct: number | null;
     failPct: number | null;
+    /** Test results with a verdict written in the window (items and boxes), and the failed ones. */
+    testsDone: number;
+    testsFailed: number;
     /** Boxes whose route closed in the window, and the ones both clocks could measure. */
     boxesFinished: number;
     boxesTimed: number;

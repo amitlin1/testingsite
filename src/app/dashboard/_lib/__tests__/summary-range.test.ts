@@ -6,10 +6,10 @@ import { durationParts, formatCivilRange, presetRange } from "../summary-range";
 // 2026-11-26 is a Thursday.
 const TODAY = "2026-11-26";
 
-test("presets are calendar periods ending today", () => {
+test("presets end today: calendar week and quarter, a 30-day month", () => {
   assert.deepEqual(presetRange("today", TODAY), { from: TODAY, to: TODAY });
   assert.deepEqual(presetRange("week", TODAY), { from: "2026-11-22", to: TODAY });
-  assert.deepEqual(presetRange("month", TODAY), { from: "2026-11-01", to: TODAY });
+  assert.deepEqual(presetRange("month", TODAY), { from: "2026-10-28", to: TODAY });
   assert.deepEqual(presetRange("quarter", TODAY), { from: "2026-10-01", to: TODAY });
 });
 
