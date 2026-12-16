@@ -15,11 +15,16 @@ import type { JobStatus } from "./health";
  *  /api/cron/<name> endpoints (manual tools). All of them run inside the app,
  *  nothing outside it: release-stale-tests on a 5-minute in-app timer
  *  (stale-tests-timer.ts), the calendar at server start and on every work-hours
- *  save (calendar-sync.ts); metrics-selfcheck only when called. */
+ *  save (calendar-sync.ts), the storage measurement nightly (storage-timer.ts);
+ *  metrics-selfcheck only when called. The one exception is measure-disk-space:
+ *  the DB server's own scheduled task writes it (deploy/db-server/scripts/
+ *  disk-space), because only that machine can see the drive Docker's data is on. */
 export const JOB_NAMES = {
   releaseStaleTests: "release-stale-tests",
   rebuildWorkCalendar: "rebuild-work-calendar",
   metricsSelfcheck: "metrics-selfcheck",
+  measureStorage: "measure-storage",
+  measureDiskSpace: "measure-disk-space",
 } as const;
 
 /**
@@ -35,6 +40,9 @@ export const SCHEDULED_JOBS: ReadonlyArray<{
   intervalSeconds: number;
 }> = [
   { name: JOB_NAMES.releaseStaleTests, labelHe: "שחרור בדיקות תקועות", intervalSeconds: 5 * 60 },
+  { name: JOB_NAMES.measureStorage, labelHe: "מדידת נפח הקבצים בדיסק", intervalSeconds: 24 * 60 * 60 },
+  // Red when the DB server's hourly task stopped — or was never installed.
+  { name: JOB_NAMES.measureDiskSpace, labelHe: "מדידת המקום הפנוי בכונן של שרת ה־DB", intervalSeconds: 60 * 60 },
 ];
 
 /** What a job body reports about the work it did. */

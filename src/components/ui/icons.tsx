@@ -77,6 +77,7 @@ import {
   ChevronRight as _ChevronRight,
   ChevronLeft as _ChevronLeft,
   Undo2 as _Undo2,
+  HardDrive as _HardDrive,
 } from "lucide-react";
 import { sxToStyle, type SxInput } from "./sx";
 import { cn } from "./utils";
@@ -227,6 +228,7 @@ export const Code = wrap(_Code);
 export const Lock = wrap(_Lock);
 export const People = wrap(_Users);
 export const Source = wrap(_Database);
+export const Storage = wrap(_HardDrive);
 export const AssignmentTurnedIn = wrap(_ClipboardCheck);
 export const EventNote = wrap(_CalendarDays);
 export const AltRoute = wrap(_Route);

@@ -50,6 +50,7 @@ deploy/
 │   │   └── README.md
 │   └── scripts/                1-load-images, 2-start, 3-create-keycloak-db,
 │                               4-check, 5-seed-keycloak, 6-fixup-keycloak
+│       └── disk-space/         the hourly free-space measurement (see below)
 └── app-server/                 <-- install this machine SECOND
     ├── images/                 next-app.tar, nginx.tar, keycloak.tar, onlyoffice.tar
     ├── docker-compose.yml
@@ -93,6 +94,23 @@ notepad .env                                             # set three passwords
 That is the whole DB server. **No DBeaver, no SQL to run by hand, no file to
 edit.** Steps 5 and 6 drive `psql` inside the postgres container and verify
 their own results.
+
+### The free-space measurement (once, as administrator)
+
+The app's storage page (*לוח בדיקות → אחסון*) shows how much room is left on
+the drive the files and the database live on. MinIO cannot tell: under Docker
+Desktop it sees its virtual disk's ceiling (about 1 TB), not the Windows drive
+that disk is a file on. So a task on this machine measures the real drive every
+hour and records it in the app database:
+
+```powershell
+.\scripts\disk-space\Register-DiskSpaceTask.ps1          # asks for the Docker Desktop user's password
+Start-ScheduledTask -TaskPath '\DigitalFactory\' -TaskName 'Disk Space - Hourly'
+```
+
+Register it as the Windows user that runs Docker Desktop: Docker's disk file is
+under that user's profile. Until the task has run, the page shows *לא נמדד* and
+the health tile is red. To measure once by hand: `.\scripts\disk-space\Measure-DiskSpace.ps1`.
 
 On a fresh volume, step 2 creates both databases and the entire application
 schema automatically. If the machine already held PostgreSQL data, PostgreSQL
@@ -241,6 +259,7 @@ rebuild. Please keep it that way.
 | Change any URL or password | app server | edit `.env`, `docker compose up -d` |
 | Add or edit users | the app | *ניהול משתמשים* page (writes to Keycloak) |
 | Check backups | DB server | `C:\backups\postgres\daily`, `C:\backups\files` |
+| How full is the drive | the app | *לוח בדיקות → אחסון*, cell *פנוי בכונן* (amber under 15% free, red under 5%) |
 | Restore the database | DB server | see `docs/runbooks/גיבויים-README.md` |
 | New application version | app server | load the new tar, `docker compose up -d` |
 | Schema change | DB server | apply the new migration SQL to the app database |

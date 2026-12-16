@@ -40,6 +40,7 @@ import {
   type StatusHistoryView,
   type StatusView,
 } from "@/app/lib/dashboard/contract";
+import { adaptStorage, type StorageView } from "@/app/lib/dashboard/storage";
 import type { JobsHealthPayload } from "@/app/lib/jobs/health";
 import { buildDashboardQueryParams, getDateRange, previousRange } from "./query"; // + rangeEndingAt for the kpis / status tabs
 import type { DashboardState } from "./state";
@@ -114,6 +115,7 @@ export interface ResourceViews {
   timesShort: AverageTimesView[];
   status: StatusView[];
   statusHistory: StatusHistoryView[];
+  storage: StorageView;
   jobs: JobsHealthPayload;
 }
 
@@ -135,6 +137,7 @@ const ADAPT: { [K in ResourceKey]: (body: never) => ResourceViews[K] } = {
   timesShort: adaptAverageTimes,
   status: adaptStatus,
   statusHistory: adaptStatusHistory,
+  storage: adaptStorage,
   jobs: (body: JobsHealthPayload) => body,
 };
 
@@ -234,6 +237,9 @@ export function endpointsFor(state: DashboardState): Partial<Record<ResourceKey,
     case "customers":
       urls.customers = withParams("/api/dashboard/tests/customer-performance", params);
       urls.customersPrev = withParams("/api/dashboard/tests/customer-performance", prevParams);
+      break;
+    case "storage":
+      urls.storage = withParams("/api/dashboard/tests/storage", params);
       break;
     case "types": {
       const typeParams = new URLSearchParams(

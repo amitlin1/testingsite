@@ -30,6 +30,7 @@ export const TAB_KEYS = [
   // "status",
   "customers",
   "types",
+  "storage",
 ] as const;
 export type TabKey = (typeof TAB_KEYS)[number];
 

@@ -39,6 +39,7 @@ import ShipmentsTab from "./tabs/ShipmentsTab";
 import SlowItemsTab, { passesThreshold } from "./tabs/SlowItemsTab";
 import StationsTab from "./tabs/StationsTab";
 // import StatusTab from "./tabs/StatusTab"; // status tab — hidden on request
+import StorageTab from "./tabs/StorageTab";
 import TimesTab from "./tabs/TimesTab";
 import { ClockInfoProvider } from "@/app/components/ClockInfo/ClockInfo";
 import { customerLabel } from "@/app/components/lookups";
@@ -54,6 +55,7 @@ const TAB_COMPONENTS: Record<TabKey, React.ComponentType<React.ComponentProps<ty
   // status: StatusTab, // status tab
   customers: CustomersTab,
   types: ItemTypesTab,
+  storage: StorageTab,
 };
 
 /** dashboard.css hides the rail at the same width. */
@@ -170,13 +172,16 @@ export default function DashboardShell({ initial }: { initial?: Partial<Dashboar
             onOpenFilters={() => setDrawerOpen(true)}
           />
 
-          <TopStatsBar
-            kpis={kpis.data}
-            stations={stations.data}
-            stuckCount={stuckCount}
-            loading={kpis.loading}
-            onShowStuck={() => api.drillTo("slow", {}, { stuckHours: STUCK_HOURS })}
-          />
+          {/* The storage tab draws its own strip: the floor numbers say nothing about files. */}
+          {api.state.tab !== "storage" && (
+            <TopStatsBar
+              kpis={kpis.data}
+              stations={stations.data}
+              stuckCount={stuckCount}
+              loading={kpis.loading}
+              onShowStuck={() => api.drillTo("slow", {}, { stuckHours: STUCK_HOURS })}
+            />
+          )}
 
           <Tab api={api} data={data} openHistory={setHistory} />
         </div>
@@ -299,6 +304,8 @@ function tabMeta(state: DashboardState, counts: MetaCounts): { title: string; su
         title: "ביצועים לפי סוג פריט",
         subtitle: counts.types === null ? "סוגי פריט" : `${counts.types} סוגים`,
       };
+    case "storage":
+      return { title: "אחסון", subtitle: "התמונות וה־PDF שהועלו למערכת" };
     default:
       return { title: "סקירה", subtitle: `היום · ${formatLongDate(new Date())}` };
   }

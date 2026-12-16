@@ -54,7 +54,8 @@ export type MetricsSource =
   | "finishedCumulative"
   | "workThroughput"
   | "completionSeries"
-  | "totalItemsProcessed";
+  | "totalItemsProcessed"
+  | "storage";
 
 /** §6.3 — no dashboard window reaches further back than this many calendar months. */
 export const UI_MONTH_CAP = 13;

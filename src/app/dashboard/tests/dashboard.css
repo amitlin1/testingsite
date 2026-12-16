@@ -59,6 +59,10 @@
   --dash-amber-tint: var(--color-warning-bg);
   --dash-amber-hairline: var(--color-warning-border);
   --dash-strip-divider: color-mix(in srgb, var(--color-on-dark) 10%, transparent);
+  /* Storage tab: what only the disk holds, and the duplicates cell on the dark strip. */
+  --dash-storage-disk: #aeaeb2;
+  --dash-storage-hot: #fbbf6a;
+  --dash-storage-critical: #ff8a80;
 }
 
 .dash-root {
@@ -634,6 +638,239 @@
   /* Nothing below a 44px tap target once the layout is in drawer mode. */
   .dash-tap {
     min-height: 44px;
+  }
+}
+
+/* ---- the storage tab (tabs/StorageTab.tsx) ---------------------------- */
+.dash-storage {
+  overflow-y: auto;
+  padding-bottom: 4px;
+}
+/* The tab scrolls as a page: its cards keep their height instead of being squeezed. */
+.dash-storage > * { flex-shrink: 0; }
+.dash-storage__strip {
+  background: var(--color-surface-tile-1);
+  border-radius: var(--r-md);
+  display: flex;
+  color: var(--color-on-dark);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.dash-storage__cell {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 18px;
+  border-inline-end: 1px solid var(--dash-strip-divider);
+}
+.dash-storage__cell:last-child { border-inline-end: 0; }
+.dash-storage__cell-label {
+  font-size: var(--text-fine);
+  color: var(--color-body-muted);
+  font-weight: 600;
+}
+.dash-storage__cell-value {
+  font-size: var(--text-kpi);
+  font-weight: 700;
+  letter-spacing: var(--ls-display);
+  line-height: 1.15;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.dash-storage__cell-note {
+  font-size: var(--text-fine);
+  color: var(--color-body-muted);
+  margin-top: 1px;
+  min-height: 1.3em;
+}
+/* The one cell worth acting on: a warm accent, not an alarm. */
+.dash-storage__cell--hot .dash-storage__cell-value { color: var(--dash-storage-hot); }
+/* The drive: how full, as a thin bar. Amber under 15% free, red under 5%. */
+.dash-storage__meter {
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-on-dark) 14%, transparent);
+  overflow: hidden;
+}
+.dash-storage__meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-on-dark) 70%, transparent);
+}
+.dash-storage__cell--low .dash-storage__cell-value { color: var(--dash-storage-hot); }
+.dash-storage__cell--low .dash-storage__meter i { background: var(--dash-storage-hot); }
+.dash-storage__cell--critical .dash-storage__cell-value { color: var(--dash-storage-critical); }
+.dash-storage__cell--critical .dash-storage__meter i { background: var(--dash-storage-critical); }
+/* Old numbers read as old: the hourly task has gone quiet. */
+.dash-storage__cell--stale .dash-storage__cell-value { opacity: 0.6; }
+.dash-storage__cell--stale .dash-storage__cell-note { color: var(--dash-storage-hot); }
+
+.dash-storage__ring {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+  padding: 14px 20px 16px;
+}
+.dash-storage__ring svg { width: 100%; height: auto; max-height: 340px; }
+.dash-storage__slice { cursor: default; transition: opacity 120ms ease; outline: none; }
+.dash-storage__slice:focus-visible { stroke: var(--color-ink); stroke-width: 3px; }
+.dash-storage__ring-value {
+  font-size: 30px;
+  font-weight: 700;
+  fill: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.dash-storage__ring-label { font-size: 14px; fill: var(--color-ink); font-weight: 600; }
+.dash-storage__ring-note { font-size: 12.5px; fill: var(--color-ink-muted-48); }
+
+.dash-storage__legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+.dash-storage__legend > li {
+  border-radius: var(--r-sm, 8px);
+  padding: 4px 8px;
+  transition: background 120ms ease;
+}
+.dash-storage__legend > li.is-on { background: var(--color-surface-pearl); }
+.dash-storage__legend-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto 76px;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--color-ink-muted-48);
+  padding: 2px 0 2px;
+  padding-inline-start: 18px;
+}
+.dash-storage__legend-row i { width: 10px; height: 10px; border-radius: 3px; }
+.dash-storage__legend-row--kind {
+  padding-inline-start: 0;
+  font-size: 14px;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.dash-storage__legend-row--kind i { width: 12px; height: 12px; }
+.dash-storage__legend-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-storage__legend-only {
+  font-size: 12.5px;
+  color: var(--color-ink-muted-48);
+  padding-inline-start: 22px;
+}
+.dash-storage__legend-foot {
+  font-size: 12.5px;
+  color: var(--color-ink-muted-48);
+  border-top: 1px solid var(--color-hairline);
+  border-radius: 0 !important;
+  padding-top: 8px !important;
+}
+.dash-storage__num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-storage__share {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted-48);
+  text-align: end;
+  font-weight: 400;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.dash-storage__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dash-storage__months-wrap { padding: 12px 16px 12px; }
+.dash-storage__months {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 160px;
+}
+.dash-storage__month {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+}
+.dash-storage__month-top {
+  font-size: 11px;
+  color: var(--color-ink-muted-48);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dash-storage__month-col {
+  width: 70%;
+  max-width: 34px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+.dash-storage__month-col i { display: block; }
+.dash-storage__month-label { font-size: 11.5px; color: var(--color-ink-muted-48); white-space: nowrap; }
+.dash-storage__key {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--color-ink-muted-48);
+}
+.dash-storage__key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-inline-end: 5px;
+  vertical-align: -1px;
+}
+
+.dash-storage__bars { display: flex; flex-direction: column; gap: 9px; padding: 14px 16px; }
+.dash-storage__bar {
+  display: grid;
+  grid-template-columns: minmax(80px, 150px) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.dash-storage__bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); }
+.dash-storage__bar-track {
+  height: 10px;
+  background: var(--color-surface-pearl);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.dash-storage__bar-track i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--dash-state-testing);
+  border-radius: 5px;
+}
+.dash-storage__bar .dash-storage__num { color: var(--color-ink-muted-48); font-size: 12.5px; }
+.dash-storage__empty { padding: 28px 16px; text-align: center; color: var(--color-ink-muted-48); font-size: 13px; }
+
+@media (max-width: 1100px) {
+  .dash-storage { overflow: visible; }
+  .dash-storage__ring { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .dash-storage__legend { width: 100%; }
+  .dash-storage__pair { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .dash-storage__strip { flex-wrap: wrap; }
+  .dash-storage__cell {
+    flex: 1 1 40%;
+    border-bottom: 1px solid var(--dash-strip-divider);
   }
 }
 

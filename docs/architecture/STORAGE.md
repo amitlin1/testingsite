@@ -135,6 +135,27 @@ git history if an old disk copy ever turns up.
 `FILES_PATH` is no longer read. The prod
 container no longer mounts a `shipments-data` volume.
 
+## Measuring usage (the storage page)
+
+The tests board's *אחסון* tab (`dashboard/tests?tab=storage`) answers three
+questions, each from the one place that can answer it:
+
+| question | source | when |
+|---|---|---|
+| What do the live files take? | sum of `file_objects.size_bytes` (status `active`) | every page load |
+| What does MinIO hold on disk? | a listing of both buckets **with versions** — deleted and replaced files stay as non-current versions | nightly at 02:00, in the app (`lib/jobs/storage-timer.ts`) → `job_run` `measure-storage` |
+| How much room is left? | the Windows drive Docker's data is on, measured **on the DB server** | hourly, Task Scheduler (`deploy/db-server/scripts/disk-space`) → `job_run` `measure-disk-space` |
+
+The third cannot come from MinIO: under Docker Desktop it runs inside a WSL2
+VM whose disk is one growing file (`docker_data.vhdx`) on a Windows drive, and
+asked for free space it reports the virtual disk's ceiling (~1 TB), not that
+drive. Measured on a dev machine: MinIO said 898 GB free, the drive had 99.8 GB.
+The file also never shrinks by itself after deletions. The app server is a
+different machine and cannot see the drive either — hence the task on the DB
+server, which writes straight into the app database. Both jobs are on the
+health tile (`SCHEDULED_JOBS`), so a task that stops or was never installed
+turns it red.
+
 ## Backups & durability
 
 Three layers of protection. Backups are written to **host folders** on the

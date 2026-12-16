@@ -37,6 +37,7 @@ import {
   Home,
   LocalShipping,
   Speed,
+  Storage,
   Timer,
 } from "@/components/ui/icons";
 import type { SvgIconComponent } from "@/components/ui/icons";
@@ -67,6 +68,7 @@ export const NAV_ITEMS: Array<{ key: TabKey; label: string; Icon: SvgIconCompone
   // { key: "status", label: "התפלגות סטטוס", Icon: DonutLarge }, // status tab — hidden on request
   { key: "customers", label: "לקוחות", Icon: Business },
   { key: "types", label: "סוגי פריט", Icon: Category },
+  { key: "storage", label: "אחסון", Icon: Storage },
 ];
 
 const RANGE_LABEL: Record<DateRangePreset, string> = {
@@ -92,6 +94,9 @@ const EXTRAS: Record<TabKey, FilterKey[]> = {
   // status: ["testStationId"], // status tab
   customers: ["status"],
   types: ["testStationId", "status"],
+  // The uploader. Customer, shipment and item type are always shown and narrow
+  // the files to item attachments; the station filters mean nothing for a file.
+  storage: ["workerId"],
 };
 
 export interface DashboardSidebarProps {
@@ -429,20 +434,23 @@ export default function DashboardSidebar({
         )}
 
         {/* The app's Switch (focus ring, 3:1 off track, the RTL thumb travel
-            every other switch uses), named by its label. */}
-        <div
-          className="dash-tap"
-          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: 2 }}
-        >
-          <label htmlFor={id("sent")} style={{ fontSize: "var(--text-fine)", cursor: "pointer" }}>
-            כלול משלוחים שנשלחו
-          </label>
-          <Switch
-            id={id("sent")}
-            checked={state.filters.showAllHistory}
-            onChange={(_, checked) => setFilter("showAllHistory", checked)}
-          />
-        </div>
+            every other switch uses), named by its label. Not on the storage
+            tab: a file is counted whether its shipment was sent or not. */}
+        {state.tab !== "storage" && (
+          <div
+            className="dash-tap"
+            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: 2 }}
+          >
+            <label htmlFor={id("sent")} style={{ fontSize: "var(--text-fine)", cursor: "pointer" }}>
+              כלול משלוחים שנשלחו
+            </label>
+            <Switch
+              id={id("sent")}
+              checked={state.filters.showAllHistory}
+              onChange={(_, checked) => setFilter("showAllHistory", checked)}
+            />
+          </div>
+        )}
       </div>
 
       <div

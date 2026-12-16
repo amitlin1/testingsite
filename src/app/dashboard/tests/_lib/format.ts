@@ -90,6 +90,37 @@ export function formatPercent(v: number | null | undefined, digits = 0): string 
   return `${v.toFixed(digits)}%`;
 }
 
+/** Wraps Latin text in a left-to-right isolate, so an RTL line never moves its unit. */
+const ltr = (s: string) => `\u2066${s}\u2069`;
+
+/**
+ * Bytes as people read them: `340 KB`, `90.8 MB`, `1.2 GB` (1024-based, the way
+ * the operating system shows them). Isolated left-to-right by default; pass
+ * `{ isolate: false }` where the element is already LTR (an SVG text, a title).
+ */
+export function formatBytes(v: number | null | undefined, { isolate = true }: { isolate?: boolean } = {}): string {
+  if (isNil(v)) return EM_DASH;
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let n = Math.max(0, v);
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  const digits = i >= 2 && n < 100 ? 1 : 0;
+  // A no-break space: the number and its unit never land on two lines.
+  const text = `${n.toLocaleString("en-US", { maximumFractionDigits: digits })}\u00a0${units[i]}`;
+  return isolate ? ltr(text) : text;
+}
+
+/** A part of a whole as a percent: never `0%` for a part that exists, never a share of nothing. */
+export function formatShare(part: number, whole: number): string {
+  if (!(whole > 0)) return EM_DASH;
+  const r = part / whole;
+  if (part > 0 && r < 0.001) return "פחות מ־0.1%";
+  return `${(r * 100).toLocaleString("he-IL", { maximumFractionDigits: r < 0.1 ? 1 : 0 })}%`;
+}
+
 /** Dense table dates: `12/08`. */
 export function formatShortDate(v: string | null | undefined): string {
   if (!v) return EM_DASH;
@@ -251,6 +282,7 @@ const SOURCE_LABEL_HE: Record<MetricsSource, string> = {
   workThroughput: "התפוקה היומית",
   completionSeries: "עקומת ההשלמה",
   totalItemsProcessed: "מסלולים שנסגרו",
+  storage: "עמוד האחסון",
 };
 
 export interface IgnoredFilterNotice {
